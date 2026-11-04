@@ -5,6 +5,7 @@ Uso: python scripts/fake_openrouter.py --port 8763
 Rutas: GET /models, GET /key, POST /chat/completions, POST /_config (marcas que citan los motores).
 Fallos (variable de entorno FAKE_OR_FAIL, leída en cada petición): 401 | 402 | 429_once | 500_always | 500_once | bad_json.
 Retraso opcional por petición: FAKE_OR_DELAY_MS.
+Modelo que declara la respuesta (distinto del pedido, como hace OpenRouter al enrutar): FAKE_OR_RESPOND_MODEL.
 
 Respuestas estructuradas (cuando la petición lleva mensaje de sistema o response_format json):
 - juez (marcas_detectadas), y cualquier prompt cuya versión aparece en el texto (intake_v1, strategy_v1, ...):
@@ -474,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
                         {"type": "url_citation", "url_citation": {"url": u, "title": _domain(u)}} for u in urls
                     ]
 
-        resp_obj = {"id": "fake-1", "model": model, "choices": [{"message": message}], "usage": usage, **extra}
+        resp_obj = {"id": "fake-1", "model": os.environ.get("FAKE_OR_RESPOND_MODEL") or model, "choices": [{"message": message}], "usage": usage, **extra}
         self._send(200, resp_obj)
 
     def log_message(self, *args):

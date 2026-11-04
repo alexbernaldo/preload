@@ -6,6 +6,7 @@ import { useProgress } from '@/api/hooks'
 import { isPending } from '@/features/plan/http'
 import { formatNum } from '@/lib/format'
 import { exportUrl, type Proposal, useProposal, useRegenerate, useRegenerateEstimate } from './api'
+import { MetadataAnnex } from './MetadataAnnex'
 import { Seal } from './Seal'
 
 const link = 'rounded border border-[var(--brand-neutral)]/40 px-3 py-1.5 text-sm'
@@ -82,6 +83,7 @@ export default function PropuestaPage() {
   const p = q.data
   const items = [{ value: 'documento', label: p.modo === 'prospecto' ? 'Propuesta al prospecto' : 'Documento del cliente', content: <Document proposal={p} /> }]
   if (p.correo) items.push({ value: 'correo', label: 'Correo comercial', content: <Email correo={p.correo} /> })
+  if (p.metadatos) items.push({ value: 'anexo', label: 'Anexo de modelos', content: <MetadataAnnex meta={p.metadatos} /> })
 
   return (
     <div className="grid gap-6">

@@ -170,6 +170,7 @@ class StudySummary(BaseModel):
     espontaneas: int
     asistidas: int
     ciudades: list[str] | None = None
+    modelos_motor: dict[str, list[str]] | None = None  # modelo(s) que respondieron de verdad por motor (solo estudio en vivo)
 
 
 class UploadResult(BaseModel):
@@ -404,6 +405,7 @@ class ExecutionRow(BaseModel):
     prompt: str
     marcas_a_evaluar: list[str] | None = None
     fecha: str | None = None
+    modelo: str | None = None  # id del modelo que respondió esta ejecución (solo estudio en vivo)
 
 
 class ExecutionPage(BaseModel):
@@ -452,6 +454,24 @@ class ReviewSeal(BaseModel):
     aprobado: bool
 
 
+class ProposalModelRole(BaseModel):
+    rol: str
+    modelo: str
+
+
+class ProposalEngineModels(BaseModel):
+    motor: str
+    modelos: list[str]
+
+
+class ProposalMeta(BaseModel):
+    """Anexo de metadatos: qué modelos respondieron de verdad en cada parte del trabajo."""
+
+    modelos: list[ProposalModelRole]
+    motores: list[ProposalEngineModels]
+    ejecuciones: int | None = None
+
+
 class Proposal(BaseModel):
     modo: Literal['cliente', 'prospecto']
     marca: str
@@ -459,6 +479,7 @@ class Proposal(BaseModel):
     sello: ReviewSeal
     correo: dict[str, Any] | None = None
     exportaciones: list[Literal['docx', 'md']] | None = None
+    metadatos: ProposalMeta | None = None
 
 
 class JudgeValidation(BaseModel):

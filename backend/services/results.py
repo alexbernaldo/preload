@@ -371,11 +371,11 @@ def _executions_df(store: ProjectStore, pid: str) -> pd.DataFrame:
     return df
 
 
-def _exec_row(r: pd.Series) -> dict[str, Any]:
-    return {"ejecucion_id": r["Ejecucion_ID"], "prompt_id": r["Prompt_ID"], "familia": r.get("Familia", ""), "intencion": r.get("Intención", ""),
+def _exec_row(r: pd.Series, modelos: dict[str, str] | None = None) -> dict[str, Any]:
+    return {"modelo": (modelos or {}).get(r["Ejecucion_ID"]), **{"ejecucion_id": r["Ejecucion_ID"], "prompt_id": r["Prompt_ID"], "familia": r.get("Familia", ""), "intencion": r.get("Intención", ""),
             "instanciacion": r["instanciacion"], "ambito": r["ambito"], "motor": r["Motor"], "repeticion": int(r["Repetición"] or 0),
             "ciudad": r["ciudad"] if isinstance(r["ciudad"], str) else None, "prompt": r["Prompt ejecutado"],
-            "marcas_a_evaluar": [m.strip() for m in r["Marcas a evaluar"].split("|") if m.strip()], "fecha": r.get("Fecha/hora", "")}
+            "marcas_a_evaluar": [m.strip() for m in r["Marcas a evaluar"].split("|") if m.strip()], "fecha": r.get("Fecha/hora", "")}}
 
 
 def list_executions(store: ProjectStore, pid: str, *, motor: str | None = None, familia: str | None = None, intencion: str | None = None, ambito: str | None = None,
@@ -404,8 +404,9 @@ def list_executions(store: ProjectStore, pid: str, *, motor: str | None = None, 
     if q:
         needle = q.strip().lower()
         df = df[df["Prompt ejecutado"].str.lower().str.contains(needle, regex=False) | df["Respuesta completa"].str.lower().str.contains(needle, regex=False)]
+    modelos = sf.execution_models(store.study_dir(pid))
     page = df.iloc[(pagina - 1) * tamano: pagina * tamano]
-    return {"total": int(len(df)), "pagina": pagina, "tamano": tamano, "filas": [_exec_row(r) for _, r in page.iterrows()]}
+    return {"total": int(len(df)), "pagina": pagina, "tamano": tamano, "filas": [_exec_row(r, modelos) for _, r in page.iterrows()]}
 
 
 def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
@@ -435,7 +436,7 @@ def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
             except ValueError:
                 cat[x["Dominio"].lower()] = (x["Tipo_de_fuente"], float("nan"))
     fuentes = []
-    for dom in [s.strip() for s in r.get("Fuentes citadas", "").split("|") if s.strip()]:
+    for dom in [s.strip() for s in re.split(r"[|,;]", r.get("Fuentes citadas", "")) if s.strip()]:
         tipo, cal = cat.get(dom.lower(), (None, float("nan")))
         fuentes.append({"dominio": dom, "tipo": tipo, "calidad": None if cal != cal else cal})
     evals: list[dict[str, Any]] = []
@@ -448,22 +449,64 @@ def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
                 "tipo_mencion": e.get("tipo_mencion"), "fuerza": int(e["fuerza"]), "sentimiento": e.get("sentimiento"), "tipo_fuente": e.get("tipo_fuente"),
                 "calidad_fuente": None if pd.isna(e.get("calidad_fuente")) else float(e["calidad_fuente"]), "juez": str(e.get("juez", "")),
                 "confianza": float(e.get("confianza_juez", 0.0) or 0.0), "discrepancia": bool(e.get("discrepancia", False)), "fragmento": e.get("fragmento")}))
-    return {"fila": _exec_row(r), "respuesta": resp, "resaltados": resaltados, "fuentes": fuentes, "evaluaciones": evals}
+    return {"fila": _exec_row(r, sf.execution_models(d)), "respuesta": resp, "resaltados": resaltados, "fuentes": fuentes, "evaluaciones": evals}
 
 
 # ---------------------------------------------------------------- propuesta
+# Versiones de prompt cuyo modelo da origen a lo que produce cada paso (en `write` también corre el revisor).
+_ORIGEN_VERSIONES: dict[str, tuple[str, ...]] = {
+    "intake": ("intake",), "judge": ("judge",), "plan": ("strategy",), "write": ("writer",), "review": ("compliance",),
+}
+
+
+def _modelo_real(trace: dict[str, Any], step: str) -> str | None:
+    """Modelo que respondió de verdad en el paso, según su traza (nunca el configurado en Ajustes)."""
+    por_version = trace.get("model_por_version") or {}
+    for prefijo in _ORIGEN_VERSIONES.get(step, ()):
+        for version, modelo in por_version.items():
+            if version.startswith(prefijo) and modelo:
+                return str(modelo)
+    modelo = trace.get("model")
+    return str(modelo) if modelo else None
+
+
 def _step_origin(store: ProjectStore, pid: str, step: str) -> dict[str, Any]:
     """Etiqueta de origen según la traza del paso (regla 0.1): `ia` solo si lo hizo un LLM real y no se degradó."""
     st = store.read_state(pid)
-    entries = [json.loads(line) for line in (store.run_dir(pid) / "trace.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()] \
-        if (store.run_dir(pid) / "trace.jsonl").exists() else []
+    entries = [json.loads(line) for line in (store.run_dir(pid) / "trace.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]         if (store.run_dir(pid) / "trace.jsonl").exists() else []
     t = next((e for e in reversed(entries) if e.get("step") == step), {})
     provider = t.get("provider") or st.get("provider") or "mock"
     if provider == "openrouter" and not t.get("degradado") and step not in (st.get("degradados") or {}):
-        key = "estrategia_y_redaccion" if step == "write" else "juez_y_revisor"
-        modelo = t.get("model") if t.get("provider") and t.get("model") not in (None, "", "mock") else (st.get("models") or {}).get(key) or t.get("model")
-        return {"origen": "ia", "modelo": modelo or None}
+        return {"origen": "ia", "modelo": _modelo_real(t, step)}
     return {"origen": "automatico", "modelo": None}
+
+
+_ROLES_META: tuple[tuple[str, str], ...] = (
+    ("intake", "Ficha de la marca"), ("judge", "Juez de las respuestas"), ("plan", "Estrategia y plan"),
+    ("write", "Redacción de la propuesta"), ("review", "Revisión normativa"),
+)
+
+
+def _proposal_meta(store: ProjectStore, pid: str) -> dict[str, Any] | None:
+    """Anexo de metadatos con los modelos que respondieron de verdad (trazas y metadatos del estudio)."""
+    st = store.read_state(pid)
+    tp = store.run_dir(pid) / "trace.jsonl"
+    entries = [json.loads(x) for x in tp.read_text(encoding="utf-8").splitlines() if x.strip()] if tp.exists() else []
+    modelos: list[dict[str, str]] = []
+    if (st.get("provider") or "mock") == "openrouter":
+        for step, rol in _ROLES_META:
+            t = next((e for e in reversed(entries) if e.get("step") == step), {})
+            if t.get("degradado") or step in (st.get("degradados") or {}):
+                continue
+            m = _modelo_real(t, step)
+            if m:
+                modelos.append({"rol": rol, "modelo": m})
+    study = store.study_dir(pid)
+    motores = [{"motor": k, "modelos": v} for k, v in sf.engine_models(study).items()]
+    if not modelos and not motores:
+        return None
+    ej = sf.study_file(study, "ejecuciones")
+    return {"modelos": modelos, "motores": motores, "ejecuciones": int(len(sf.read_csv(ej))) if ej.exists() else None}
 
 
 def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
@@ -487,7 +530,7 @@ def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
         if m:
             correo = {"asunto": m.group(1).strip(), "cuerpo": txt[m.end():].strip()}
     exports = [f for f in ("docx", "md") if any(store.exports_dir(pid).glob(f"propuesta_*.{f}"))]
-    return {"modo": prop["modo"], "marca": prop["marca"], "secciones": secciones, "sello": sello, "correo": correo, "exportaciones": exports}
+    return {"modo": prop["modo"], "marca": prop["marca"], "secciones": secciones, "sello": sello, "correo": correo, "exportaciones": exports, "metadatos": _proposal_meta(store, pid)}
 
 
 def export_path(store: ProjectStore, pid: str, fmt: str) -> Path:

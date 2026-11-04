@@ -65,6 +65,20 @@ def _hash_obj(obj: Any) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
+def step_models(before: dict[str, Any], after: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
+    """Modelos que respondieron de verdad en un paso (no los configurados): texto con todos y mapa por versión de prompt."""
+    recs = list(after.get("records", []))[len(before.get("records", [])):]
+    por_version: dict[str, list[str]] = {}
+    for r in recs:
+        m = r.get("model_respondido") or r.get("model")
+        if m and m not in por_version.setdefault(str(r.get("prompt_version", "")), []):
+            por_version[str(r.get("prompt_version", ""))].append(m)
+    todos: list[str] = []
+    for ms in por_version.values():
+        todos += [m for m in ms if m not in todos]
+    return (", ".join(todos) or None), {v: ", ".join(ms) for v, ms in por_version.items() if v}
+
+
 class RunCancelled(Exception):
     """El usuario pidió parar: el paso en curso se interrumpe sin marcarse como error ni degradarse."""
 
@@ -340,7 +354,8 @@ class Run:
                             6,
                         ),
                         "prompt_version": prompt_version,
-                        "model": os.getenv("LLM_MODEL", LLM_MODEL) or self.provider,
+                        "model": step_models(before_stats, after_stats)[0],
+                        "model_por_version": step_models(before_stats, after_stats)[1],
                         "degradado": degradado,
                         "error": str(exc),
                     }
@@ -378,7 +393,8 @@ class Run:
                     6,
                 ),
                 "prompt_version": prompt_version,
-                "model": os.getenv("LLM_MODEL", LLM_MODEL) or self.provider,
+                "model": step_models(before_stats, after_stats)[0],
+                "model_por_version": step_models(before_stats, after_stats)[1],
                 "degradado": degradado,
                 "error": err_msg,
                 **extra,

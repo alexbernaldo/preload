@@ -2,6 +2,7 @@ import type { EChartsOption } from 'echarts'
 import { formatNum, formatPct } from '@/lib/format'
 import type { FilaT1, FilaT2, FilaT4, FilaT5, FilaT6, FilaT7, FilaT8, FilaT10, FilaT11, FilaT12 } from './api'
 import type { PaletaGrafico } from './colors'
+import { motorConModelo, type ModelosMotor } from '@/lib/motor'
 
 /*
  * Mapeos de las tablas T1-T12 a opciones de ECharts.
@@ -39,6 +40,7 @@ function tooltipItem(formato: (v: unknown) => string, etiqueta?: (p: Punto) => s
 }
 
 interface Punto {
+  dataIndex?: number
   name?: string
   seriesName?: string
   value?: unknown
@@ -77,6 +79,8 @@ interface MapaCalorEntrada<T> {
   n: (f: T) => number
   tabla: string
   nombreValor: string
+  /** Texto de la columna en el tooltip (p. ej. motor con su modelo). */
+  etiquetaX?: (x: string) => string
 }
 
 /** Mapa de calor genérico (T2, T4, T5). La escala de color va de 0 a 1 porque los valores son tasas. */
@@ -88,7 +92,8 @@ export function mapaCalorOption<T>(e: MapaCalorEntrada<T>, p: Paleta): EChartsOp
     grid: { left: 8, right: 8, top: 8, bottom: 56, containLabel: true },
     tooltip: tooltipItem(fmtPct, (pt) => {
       const v = (pt.value as unknown[]) ?? []
-      return `${ys[v[1] as number] ?? ''} · ${xs[v[0] as number] ?? ''}`
+      const x = xs[v[0] as number] ?? ''
+      return `${ys[v[1] as number] ?? ''} · ${e.etiquetaX ? e.etiquetaX(x) : x}`
     }),
     xAxis: { type: 'category', data: xs, splitArea: { show: true }, axisLabel: { interval: 0, width: 104, overflow: 'break', lineHeight: 14 } },
     yAxis: { type: 'category', inverse: true, data: ys, splitArea: { show: true } },
@@ -114,8 +119,8 @@ export function mapaCalorOption<T>(e: MapaCalorEntrada<T>, p: Paleta): EChartsOp
   }
 }
 
-export const heatmapMotor = (filas: FilaT2[], p: Paleta) =>
-  mapaCalorOption({ filas, x: (f) => f.motor, y: (f) => f.marca, valor: (f) => f.tasa_aparicion, n: (f) => f.n, tabla: 'T2', nombreValor: 'Aparición' }, p)
+export const heatmapMotor = (filas: FilaT2[], p: Paleta, modelos?: ModelosMotor) =>
+  mapaCalorOption({ filas, x: (f) => f.motor, y: (f) => f.marca, valor: (f) => f.tasa_aparicion, n: (f) => f.n, tabla: 'T2', nombreValor: 'Aparición', etiquetaX: (m) => motorConModelo(m, modelos?.[m]) }, p)
 export const heatmapCiudad = (filas: FilaT4[], p: Paleta) =>
   mapaCalorOption({ filas, x: (f) => f.ciudad, y: (f) => f.marca, valor: (f) => f.tasa_aparicion, n: (f) => f.n, tabla: 'T4', nombreValor: 'Aparición' }, p)
 export const heatmapFamilia = (filas: FilaT5[], p: Paleta) =>
@@ -195,13 +200,16 @@ export function dominiosOption(filas: FilaT7[], p: Paleta): EChartsOption {
 }
 
 /** T8: duelos 1 a 1 por par y motor (solo asistida). */
-export function duelosOption(filas: FilaT8[], p: Paleta): EChartsOption {
+export function duelosOption(filas: FilaT8[], p: Paleta, modelos?: ModelosMotor): EChartsOption {
   const cat = filas.map((f) => `${f.par} · ${f.motor}`)
   return {
     ...base(p),
     grid: { left: 8, right: 8, top: 40, bottom: 8, containLabel: true },
     legend: { top: 0, data: ['Gana la primera marca', 'Empates', 'Gana la segunda marca'], textStyle: { color: p.texto } },
-    tooltip: tooltipItem((v) => formatNum(typeof v === 'number' ? v : 0)),
+    tooltip: tooltipItem((v) => formatNum(typeof v === 'number' ? v : 0), (pt) => {
+      const f = filas[pt.dataIndex ?? -1]
+      return f ? `${f.par} · ${motorConModelo(f.motor, modelos?.[f.motor])} · ${pt.seriesName ?? ''}` : `${pt.name ?? ''}`
+    }),
     xAxis: { type: 'value', name: 'Respuestas' },
     yAxis: { type: 'category', inverse: true, data: cat, axisLabel: { width: 260, overflow: 'truncate' } },
     series: [
@@ -233,11 +241,11 @@ export function consistenciaOption(filas: FilaT10[], p: Paleta): EChartsOption {
 }
 
 /** T12: ejecuciones sin búsqueda web por motor. */
-export function sinBusquedaOption(filas: FilaT12[], p: Paleta): EChartsOption {
+export function sinBusquedaOption(filas: FilaT12[], p: Paleta, modelos?: ModelosMotor): EChartsOption {
   return {
     ...base(p),
     grid: { left: 8, right: 8, top: 16, bottom: 8, containLabel: true },
-    tooltip: tooltipItem(fmtPct),
+    tooltip: tooltipItem(fmtPct, (pt) => `${motorConModelo(pt.name ?? '', modelos?.[pt.name ?? ''])}${pt.seriesName ? ` · ${pt.seriesName}` : ''}`),
     xAxis: { type: 'category', data: filas.map((f) => f.motor) },
     yAxis: { type: 'value', min: 0, max: 1, axisLabel: { formatter: (v: number) => fmtPct(v) } },
     series: [

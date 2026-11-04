@@ -5,6 +5,7 @@ import {
   consistenciaOption, dominiosOption, duelosOption, embudoOption, fmtPct, fmtPuntos, fuentesOption,
   heatmapCiudad, heatmapFamilia, heatmapMotor, rankingOption, sinBusquedaOption,
 } from './charts'
+import type { ModelosMotor } from '@/lib/motor'
 import type { PaletaGrafico } from './colors'
 
 export type Fila = Record<string, unknown>
@@ -18,7 +19,7 @@ export interface Especificacion {
   altura?: (n: number) => number
   columnas: Col[]
   /** Si es `null`, el panel es una tabla sin gráfico. */
-  construir: ((filas: never[], p: PaletaGrafico) => EChartsOption) | null
+  construir: ((filas: never[], p: PaletaGrafico, modelos?: ModelosMotor) => EChartsOption) | null
   descripcion: (filas: never[]) => { nombre: string; valor: string }[]
 }
 

@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Chart, DataTable, EvidenceLink, Panel, SourceNote } from '@/components'
 import { describir } from './charts'
+import type { ModelosMotor } from '@/lib/motor'
 import type { PaletaGrafico } from './colors'
 import { evidenciaDe, nDe, type Col, type Especificacion, type Fila } from './especificaciones'
 
@@ -15,14 +16,16 @@ function TablaEquivalente({ columnas, filas }: { columnas: Col[]; filas: Fila[] 
   return <DataTable columns={defs} data={filas} />
 }
 
-export function PanelGrafico({ spec, filas, paleta, marcaProyecto, accion }: {
+export function PanelGrafico({ spec, filas, paleta, marcaProyecto, accion, modelos }: {
   spec: Especificacion
   filas: Fila[]
   paleta: PaletaGrafico
   marcaProyecto: string
   accion?: ReactNode
+  /** Modelo que respondió por motor, para los tooltips de los gráficos por motor. */
+  modelos?: ModelosMotor
 }) {
-  const option = useMemo(() => (spec.construir ? spec.construir(filas as never[], paleta) : null), [spec, filas, paleta])
+  const option = useMemo(() => (spec.construir ? spec.construir(filas as never[], paleta, modelos) : null), [spec, filas, paleta, modelos])
   const ids = useMemo(() => evidenciaDe(filas, marcaProyecto), [filas, marcaProyecto])
   const tabla = <TablaEquivalente columnas={spec.columnas} filas={filas} />
   return (

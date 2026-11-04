@@ -5,6 +5,7 @@ import type { components } from '@/api/schema'
 import { useProject } from '@/api/hooks'
 import { Button, Chip, DataTable, EmptyState, ErrorState, Input, PageHeader, Panel, Select } from '@/components'
 import { formatNum } from '@/lib/format'
+import { modelosPorMotor, motorConModelo } from '@/lib/motor'
 import { useExecutions, useStudySummary } from './api'
 import { ExecutionDrawer } from './ExecutionDrawer'
 import { isNotReady } from './common'
@@ -26,7 +27,7 @@ const opciones = (todos: string, valores: string[]) => [{ value: TODOS, label: t
 const COLUMNAS: ColumnDef<Fila, unknown>[] = [
   { header: 'ID', accessorKey: 'ejecucion_id' },
   { header: 'Ámbito', cell: ({ row }) => <Chip tone={row.original.ambito === 'asistida' ? 'assist' : 'spont'}>{row.original.ambito === 'asistida' ? 'Asistida' : 'Espontánea'}</Chip> },
-  { header: 'Motor', accessorKey: 'motor' },
+  { header: 'Motor', accessorFn: (r) => motorConModelo(r.motor, r.modelo) },
   { header: 'Familia', accessorFn: (r) => r.familia ?? '—' },
   { header: 'Intención', accessorFn: (r) => r.intencion ?? '—' },
   { header: 'Rep.', accessorFn: (r) => r.repeticion ?? '—' },
@@ -104,7 +105,7 @@ export default function DatosdelestudioPage() {
       {resumen.data && (
         <div className="meta-line" aria-label="Resumen del estudio">
           <Chip tone="neutral">{`${formatNum(resumen.data.ejecuciones)} ejecuciones`}</Chip>
-          <Chip tone="neutral">{resumen.data.motores.join(' · ')}</Chip>
+          {resumen.data.motores.map((m) => <Chip key={m} tone="neutral">{motorConModelo(m, modelosPorMotor(resumen.data.modelos_motor)[m])}</Chip>)}
           <Chip tone="neutral">{`${formatNum(resumen.data.repeticiones)} repeticiones`}</Chip>
           <Chip tone="neutral">{`${formatNum(resumen.data.prompts)} prompts · ${formatNum(resumen.data.marcas)} marcas`}</Chip>
           <Chip tone="spont" dot>{`${formatNum(resumen.data.espontaneas)} espontáneas`}</Chip>

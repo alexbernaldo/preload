@@ -973,6 +973,10 @@ export interface components {
             espontaneas: number;
             asistidas: number;
             ciudades?: string[];
+            /** @description Modelo(s) que respondieron de verdad por motor (solo estudio en vivo). */
+            modelos_motor?: {
+                [key: string]: string[];
+            } | null;
         };
         UploadResult: {
             informes: components["schemas"]["ValidationFile"][];
@@ -1203,6 +1207,8 @@ export interface components {
             prompt: string;
             marcas_a_evaluar?: string[];
             fecha?: string;
+            /** @description Id del modelo que respondió esta ejecución (solo estudio en vivo). */
+            modelo?: string | null;
         };
         ExecutionPage: {
             total: number;
@@ -1258,6 +1264,18 @@ export interface components {
             }[];
             aprobado: boolean;
         };
+        /** @description Anexo de metadatos con los modelos que respondieron de verdad. */
+        ProposalMeta: {
+            modelos: {
+                rol: string;
+                modelo: string;
+            }[];
+            motores: {
+                motor: string;
+                modelos: string[];
+            }[];
+            ejecuciones?: number | null;
+        } | null;
         Proposal: {
             /** @enum {string} */
             modo: "cliente" | "prospecto";
@@ -1269,6 +1287,7 @@ export interface components {
                 cuerpo: string;
             } | null;
             exportaciones?: ("docx" | "md")[];
+            metadatos?: components["schemas"]["ProposalMeta"];
         };
         JudgeValidation: {
             disponible: boolean;

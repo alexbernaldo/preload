@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { EmptyState, ErrorState, KpiStrip, PageHeader, Panel, PendingState, ScopeToggle, SourceNote, type KpiItem } from '@/components'
 import { isNotReady, pct } from '@/features/data/common'
@@ -6,6 +7,8 @@ import { useDiagnosis, type Ambito, type Diagnosis, type FilaT1 } from './api'
 import { usePaletaGrafico } from './colors'
 import { ESPECIFICACIONES } from './especificaciones'
 import { PanelGrafico } from './panels'
+import { useStudySummary } from '@/features/data/api'
+import { modelosPorMotor } from '@/lib/motor'
 import { fmtPuntos } from './charts'
 
 function indicadores(d: Diagnosis, filaMarca: FilaT1 | undefined): KpiItem[] {
@@ -35,6 +38,8 @@ export default function DiagnosticoPage() {
   const [params, setParams] = useSearchParams()
   const ambito: Ambito = params.get('ambito') === 'asistida' ? 'asistida' : 'espontanea'
   const q = useDiagnosis(id, ambito)
+  const resumen = useStudySummary(id)
+  const modelos = useMemo(() => modelosPorMotor(resumen.data?.modelos_motor), [resumen.data?.modelos_motor])
   const paleta = usePaletaGrafico(q.data?.marcaProyecto ?? '', q.data?.lider ?? null)
 
   const cambiarAmbito = (a: Ambito) => setParams((p) => { const n = new URLSearchParams(p); n.set('ambito', a); return n }, { replace: true })
@@ -91,7 +96,7 @@ export default function DiagnosticoPage() {
       )}
       {visibles.length === 0 && <EmptyState title="Sin gráficos" description="El estudio no ha producido datos para este ámbito." />}
       {visibles.map((s) => (
-        <PanelGrafico key={`${ambito}-${s.tabla}`} spec={s} filas={(d.graficos[s.tabla] ?? []) as unknown as Record<string, unknown>[]} paleta={paleta} marcaProyecto={d.marcaProyecto} />
+        <PanelGrafico key={`${ambito}-${s.tabla}`} spec={s} filas={(d.graficos[s.tabla] ?? []) as unknown as Record<string, unknown>[]} paleta={paleta} marcaProyecto={d.marcaProyecto} modelos={modelos} />
       ))}
       {ocultos.length > 0 && (
         <Panel title="Gráficos que no se muestran">

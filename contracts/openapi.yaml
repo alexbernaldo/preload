@@ -2378,6 +2378,14 @@ components:
           type: array
           items:
             type: string
+        modelos_motor:
+          type: object
+          nullable: true
+          description: Modelo(s) que respondieron de verdad por motor (solo estudio en vivo).
+          additionalProperties:
+            type: array
+            items:
+              type: string
       required:
       - ejecuciones
       - motores
@@ -3049,6 +3057,10 @@ components:
             type: string
         fecha:
           type: string
+        modelo:
+          type: string
+          nullable: true
+          description: Id del modelo que respondió esta ejecución (solo estudio en vivo).
       required:
       - ejecucion_id
       - prompt_id
@@ -3209,6 +3221,43 @@ components:
       - incidencias_normativas
       - entidades_fuera_catalogo
       - aprobado
+    ProposalMeta:
+      type: object
+      nullable: true
+      description: Anexo de metadatos con los modelos que respondieron de verdad.
+      properties:
+        modelos:
+          type: array
+          items:
+            type: object
+            properties:
+              rol:
+                type: string
+              modelo:
+                type: string
+            required:
+            - rol
+            - modelo
+        motores:
+          type: array
+          items:
+            type: object
+            properties:
+              motor:
+                type: string
+              modelos:
+                type: array
+                items:
+                  type: string
+            required:
+            - motor
+            - modelos
+        ejecuciones:
+          type: integer
+          nullable: true
+      required:
+      - modelos
+      - motores
     Proposal:
       type: object
       properties:
@@ -3243,11 +3292,14 @@ components:
             enum:
             - docx
             - md
+        metadatos:
+          $ref: '#/components/schemas/ProposalMeta'
       required:
       - modo
       - marca
       - secciones
       - sello
+
     JudgeValidation:
       type: object
       properties:
