@@ -17,3 +17,18 @@ export function useSaveMarket(id: string) {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['project', id] }),
   })
 }
+
+export function useDiscovered(id: string) {
+  return useQuery({
+    queryKey: ['project', id, 'market', 'discovered'],
+    queryFn: () => unwrap(api.GET('/projects/{id}/market/discovered', { params: { path: { id } } })),
+  })
+}
+
+export function useAddDiscovered(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (nombres: string[]) => unwrap(api.POST('/projects/{id}/market/discovered/add', { params: { path: { id } }, body: { nombres } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['project', id] }),
+  })
+}

@@ -147,6 +147,17 @@ def _ciudades_del_texto(texto: str) -> list[str]:
     return encontrados
 
 
+_SEP_SECTOR = re.compile(r"\s*[·•|/]\s*|\s+[–—-]\s+|\s*>\s*")
+
+
+def separar_sector(raw: str) -> tuple[str, str | None]:
+    """«Educación · academias de idiomas» -> («Educación», «academias de idiomas»); admite · | / – — y >. Sin separador no hay subsector."""
+    partes = [p.strip() for p in _SEP_SECTOR.split((raw or "").strip(), maxsplit=1) if p.strip()]
+    if len(partes) == 2:
+        return partes[0], partes[1]
+    return (partes[0] if partes else ""), None
+
+
 def parse_template(text: str) -> FichaMarca:
     """Extrae una FichaMarca de forma determinista mediante regex sobre la plantilla del kit (sin LLM)."""
     kv: dict[str, str] = {}
@@ -173,14 +184,7 @@ def parse_template(text: str) -> FichaMarca:
     web = _get("web") or None
 
     # Sector y subsector
-    sector_raw = _get("sector y subsector", "sector")
-    if "·" in sector_raw:
-        parts_sec = [p.strip() for p in sector_raw.split("·", 1)]
-        sector = parts_sec[0]
-        subsector: str | None = parts_sec[1]
-    else:
-        sector = sector_raw
-        subsector = None
+    sector, subsector = separar_sector(_get("sector y subsector", "sector"))
 
     # Servicios y prioridades
     servicios_raw = _get("servicios", "productos / servicios")
@@ -348,6 +352,14 @@ def extract_llm(
         provider=provider,
         use_cache=use_cache,
     )
+
+    # La granularidad del brief se conserva también cuando rellena el LLM: «Sector · subsector» en un solo campo se separa
+    # y, si el LLM no dio subsector, se toma el del brief (la plantilla lo lee del propio texto).
+    if ficha_llm.sector and not ficha_llm.subsector:
+        ficha_llm.sector, ficha_llm.subsector = separar_sector(ficha_llm.sector)
+    if not ficha_llm.subsector and parsed_fallback.subsector:
+        ficha_llm.subsector = parsed_fallback.subsector
+        ficha_llm.sector = parsed_fallback.sector or ficha_llm.sector
 
     # El cálculo del presupuesto SIEMPRE lo realiza el código a partir de los números del texto
     p_min, p_max = compute_budget_range_from_text(text)

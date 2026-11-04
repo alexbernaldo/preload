@@ -1094,6 +1094,56 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /projects/{id}/market/discovered:
+    get:
+      summary: Marcas recomendadas que no se monitorizan
+      tags:
+      - market
+      operationId: get_projects_id_market_discovered
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveredBrands'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{id}/market/discovered/add:
+    post:
+      summary: Añade candidatas al estudio
+      tags:
+      - market
+      operationId: post_projects_id_market_discovered_add
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDiscovered'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedBrands'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /projects/{id}/market:
     get:
       summary: Competencia (ContrasteMercado)
@@ -1365,6 +1415,7 @@ paths:
           - market
           - findings
           - plan
+          - marcas
       responses:
         '200':
           description: Correcto
@@ -2609,6 +2660,57 @@ components:
       - declarada_en_brief
       - detectada_en_datos
       - tasa_aparicion_espontanea
+    DiscoveredBrands:
+      type: object
+      properties:
+        candidatas:
+          type: array
+          items:
+            type: object
+            properties:
+              nombre:
+                type: string
+              apariciones:
+                type: integer
+              motores:
+                type: array
+                items:
+                  type: string
+              dominio:
+                type: string
+                nullable: true
+              evidencia_ids:
+                type: array
+                items:
+                  type: string
+            required:
+            - nombre
+            - apariciones
+            - motores
+            - evidencia_ids
+      required:
+      - candidatas
+    AddDiscovered:
+      type: object
+      properties:
+        nombres:
+          type: array
+          items:
+            type: string
+      required:
+      - nombres
+    AddedBrands:
+      type: object
+      properties:
+        anadidas:
+          type: array
+          items:
+            type: string
+        marcas:
+          type: integer
+      required:
+      - anadidas
+      - marcas
     ContrasteMercado:
       type: object
       properties:
@@ -3002,6 +3104,9 @@ components:
         lider:
           type: string
           nullable: true
+        sin_apariciones:
+          type: boolean
+          description: Ninguna marca monitorizada aparece en las respuestas (solo ámbito espontáneo).
         indicadores:
           type: object
           additionalProperties: true

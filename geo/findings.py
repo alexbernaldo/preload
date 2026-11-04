@@ -37,6 +37,7 @@ def generate_findings(
     tablas: dict[str, pd.DataFrame],
     ficha: FichaMarca | None = None,
     contraste_mercado: ContrasteMercado | None = None,
+    descubiertas: list[dict] | None = None,
 ) -> list[Hallazgo]:
     """Convierte las tablas T1-T12 en hasta 7 hallazgos priorizados, deterministas y con evidencias trazables."""
     if ficha is None:
@@ -64,8 +65,73 @@ def generate_findings(
     row_marca_t1 = t1_esp[t1_esp["marca"] == marca].iloc[0]
     row_lider_t1 = t1_esp.iloc[0]
     lider = str(row_lider_t1["marca"])
+    sin_apariciones = float(row_lider_t1["tasa_aparicion"]) == 0.0  # ni la marca de cabeza aparece: no hay líder
 
     candidates: list[tuple[float, dict]] = []
+    n_ej_total = int(tablas["T12"]["n"].sum()) if "T12" in tablas and len(tablas["T12"]) else int(row_marca_t1["n"])
+
+    # ---------- Competidores fuera del radar: marcas que los asistentes recomiendan y el estudio no monitoriza ----------
+    fuera = [c for c in (descubiertas or []) if c.get("apariciones", 0) >= 1]
+    if fuera and (len(fuera) >= 3 or fuera[0]["apariciones"] >= 2):
+        top = fuera[0]
+        nombres_top = ", ".join(c["nombre"] for c in fuera[:3])
+        candidates.append(
+            (
+                96.0 if sin_apariciones else 72.0,
+                {
+                    "titulo": f"La IA recomienda a {len(fuera)} competidores fuera del radar del estudio",
+                    "descripcion": (
+                        f"Los asistentes recomiendan a {len(fuera)} marcas que no están en el estudio; las más citadas son {nombres_top}. "
+                        f"La primera, {top['nombre']}, aparece en {top['apariciones']} de las {n_ej_total} respuestas "
+                        f"({top['apariciones'] / max(n_ej_total, 1) * 100.0:.1f}%)."
+                    ),
+                    "tipo": "competencia",
+                    "fase_embudo": "Descubrimiento",
+                    "motores": [],
+                    "evidencias": [
+                        Evidencia(
+                            metrica=f"marcas_fuera_del_radar[marca={top['nombre']}]",
+                            valor=float(top["apariciones"]),
+                            n=n_ej_total,
+                            tabla="T13",
+                            ejecucion_ids=_sample_ids(top["evidencia_ids"], 3),
+                        )
+                    ],
+                    "impacto": "alto",
+                    "confianza": _calc_confianza(n_ej_total),
+                },
+            )
+        )
+
+    if sin_apariciones:
+        candidates.append(
+            (
+                100.0,
+                {
+                    "titulo": "Ninguna de las marcas monitorizadas aparece en las respuestas de los asistentes",
+                    "descripcion": (
+                        f"En las {n_ej_total} respuestas del estudio ni {marca} ni ninguna de las otras marcas monitorizadas "
+                        f"aparece una sola vez (0,0% de aparición). Los asistentes recomiendan otras opciones, por lo que no hay "
+                        f"líder entre las marcas del estudio."
+                    ),
+                    "tipo": "brief_vs_datos",
+                    "fase_embudo": None,
+                    "motores": [],
+                    "evidencias": [
+                        Evidencia(
+                            metrica=f"tasa_aparicion_espontanea[marca={marca}]",
+                            valor=0.0,
+                            n=int(row_marca_t1["n"]),
+                            tabla="T1",
+                            ejecucion_ids=_sample_ids(row_marca_t1["evidencia_ids"], 3),
+                        )
+                    ],
+                    "impacto": "alto",
+                    "confianza": _calc_confianza(int(row_marca_t1["n"])),
+                },
+            )
+        )
+        return _finalizar(candidates)
 
     # ---------- R1: Brecha geográfica ----------
     t4_m = t4[t4["marca"] == marca]
@@ -642,6 +708,11 @@ def generate_findings(
             )
         )
 
+    return _finalizar(candidates)
+
+
+def _finalizar(candidates: list[tuple[float, dict]]) -> list[Hallazgo]:
+    """Ordena por prioridad, se queda con los MAX_FINDINGS primeros y numera H1..Hn."""
     # Ordenar por puntuación de prioridad descendente y asignar H1..H7
     candidates.sort(key=lambda item: item[0], reverse=True)
     selected = candidates[:MAX_FINDINGS]

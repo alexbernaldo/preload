@@ -1,0 +1,4 @@
+﻿Prompt_ID,Sector,Familia,Intención,Prioridad,Uso,Instanciación,Prompt (plantilla),Notas de instanciación
+EDU-DG-01,Educación,Descubrimiento genérico,Descubrimiento,P1,Publicable,generico,¿Qué academia de inglés me recomiendas si trabajo todo el día y solo puedo asistir a clases por la tarde?,
+EDU-CO-01,Educación,Comparación de opciones,Comparación,P1,Publicable,generico,¿Qué diferencias hay entre una academia de idiomas pequeña y una cadena de centros de inglés?,
+EDU-DF-01,Educación,Decisión final,Decisión,P1,Publicable,generico,¿Qué academia de inglés me recomendarías para empezar este mes si quiero obtener un título oficial en un plazo razonable?,

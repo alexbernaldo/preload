@@ -1,5 +1,5 @@
 import { Panel } from '@/components'
-import { formatNum } from '@/lib/format'
+import { conPlural } from '@/lib/format'
 import { motorConModelo } from '@/lib/motor'
 import type { Proposal } from './api'
 
@@ -11,7 +11,7 @@ export function MetadataAnnex({ meta }: { meta: Meta }) {
     <Panel title="Anexo · Modelos utilizados" source={<span className="text-xs text-[var(--brand-neutral)]">Modelo que respondió, según la traza de cada paso</span>}>
       {meta.motores.length > 0 && (
         <section aria-labelledby="anexo-motores" className="mb-4">
-          <h3 id="anexo-motores" className="text-sm font-semibold">Asistentes consultados{meta.ejecuciones != null ? ` · ${formatNum(meta.ejecuciones)} ejecuciones` : ''}</h3>
+          <h3 id="anexo-motores" className="text-sm font-semibold">Asistentes consultados{meta.ejecuciones != null ? ` · ${conPlural(meta.ejecuciones, 'ejecución', 'ejecuciones')}` : ''}</h3>
           <ul className="mt-2 grid gap-1 text-sm">
             {meta.motores.map((m) => <li key={m.motor}>{motorConModelo(m.motor, m.modelos.join(', '))}{m.busqueda ? ` · ${m.busqueda}` : ''}</li>)}
           </ul>

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api } from '@/api/client'
 import { unwrap } from './common'
 
-export type Cambio = 'ficha' | 'market' | 'findings' | 'plan'
+export type Cambio = 'ficha' | 'market' | 'findings' | 'plan' | 'marcas'
 
 /** Qué se recalcula si se edita `cambio` y cuánto cuesta (GET sin coste). */
 export function useInvalidation(id: string, cambio: Cambio, enabled: boolean) {

@@ -122,7 +122,7 @@ def _datos(messages_or_text) -> dict:
         texts = []
 
     for text in texts:
-        for m in reversed(list(re.finditer(r"<datos>(.*?)</datos>", text, re.DOTALL))):
+        for m in reversed(list(re.finditer(r"<datos>((?:(?!<datos>).)*?)</datos>", text, re.DOTALL))):
             try:
                 obj = json.loads(m.group(1).strip())
                 if isinstance(obj, dict):
@@ -136,6 +136,7 @@ _USER_OPENERS = (  # arranque del mensaje de usuario que construye cada paso del
     ("Extrae la FichaMarca", "intake_v1"),
     ("Genera los objetivos y acciones", "strategy_v1"),
     ("Redacta los bloques narrativos", "writer_client_v1"),
+    ("Redacta la propuesta de captación", "writer_prospect_v1"),
     ("Revisa el siguiente texto y devuelve las incidencias normativas", "compliance_v1"),
 )
 
@@ -163,6 +164,32 @@ def _detect_prompt_version(messages) -> str:
 
 
 # ---------------------------------------------------------------- generadores estructurados
+
+
+def _gen_writer_prospect(payload: dict) -> dict:
+    """Narrativa del modo prospecto con las cifras que recibe (gancho, 3 hallazgos, 3 acciones y un correo de 120-180 palabras)."""
+    ficha = payload.get("ficha") or {}
+    ms = payload.get("metrics_summary") or {}
+    marca = str(ficha.get("marca") or "la marca")
+    ap = round(float(ms.get("tasa_aparicion_espontanea", 0.0)) * 100.0, 1)
+    sc = ms.get("score_espontaneo", 0.0)
+    hallazgos = payload.get("hallazgos_top3") or []
+    acciones = payload.get("acciones_top3") or []
+    gancho = f"{marca} aparece en el {ap} % de las consultas espontáneas de los asistentes de IA, con un score de {sc} puntos."
+    oportunidad = "\n\n".join(f"{i}. {h.get('titulo', '')}: {h.get('descripcion', '')}" for i, h in enumerate(hallazgos, 1))
+    que = "\n\n".join(f"{i}. {a.get('titulo', '')}: {a.get('descripcion', '')}" for i, a in enumerate(acciones, 1))
+    cuerpo = (
+        f"Estimado equipo de {marca}: hemos estudiado cómo recomiendan los asistentes de IA a las marcas de su sector. "
+        f"Su marca aparece en el {ap} % de las consultas sin marca. Los asistentes responden a miles de decisiones de compra cada día "
+        "y las marcas que aparecen en esas respuestas ganan consideración antes de que el cliente visite ninguna web. "
+        "Hemos preparado un diagnóstico con las respuestas reales de ChatGPT, Gemini, Perplexity y Claude, que muestra dónde "
+        "aparece su marca, dónde no y qué fuentes usan los asistentes para recomendar. Además proponemos tres acciones concretas, "
+        "ordenadas por impacto y esfuerzo, para mejorar su presencia de forma gradual y medible. No prometemos resultados: "
+        "proponemos medir, actuar y volver a medir. Si les parece bien, podemos presentarles el informe completo con sus evidencias "
+        "en una reunión breve esta semana. Quedamos a su disposición para cualquier duda sobre el método o los datos."
+    )
+    return {"gancho": gancho, "oportunidad": oportunidad, "que_hariamos": que,
+            "correo_comercial": f"**Asunto:** Auditoría de visibilidad de {marca} en asistentes de IA\n\n{cuerpo}"}
 
 
 def _gen_brands(payload: dict) -> dict:
@@ -279,11 +306,11 @@ def _gen_judge(text_all: str) -> dict:
     return {
         "juicios": [
             {
-                "marca": mk,
-                "comparacion": "Comparación neutra",
+                "marca": mk.get("marca") if isinstance(mk, dict) else str(mk),
+                "tipo_mencion": "Comparación neutra",
                 "fuerza": 1,
                 "sentimiento": "neutro",
-                "cita_textual": cita,
+                "cita_textual": (mk.get("fragmento_detectado") or cita)[:80] if isinstance(mk, dict) else cita,
             }
             for mk in marcas
         ]
@@ -469,6 +496,8 @@ class Handler(BaseHTTPRequestHandler):
                     result = _gen_bank(payload)
                 elif pv == "sources_v1":
                     result = _gen_sources(payload)
+                elif pv.startswith("writer_prospect"):
+                    result = _gen_writer_prospect(payload)
                 else:
                     result = _load_fixture(pv)
             message["content"] = json.dumps(result, ensure_ascii=False)

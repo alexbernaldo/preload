@@ -284,6 +284,9 @@ def verify_numbers(
         r"(?<![A-Za-z0-9_])(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(%|pp|€|puntos)?(?![A-Za-z0-9_])"
     )
 
+    from geo.text import quitar_negrita_en_cifras
+
+    texto = quitar_negrita_en_cifras(texto)  # los asteriscos de Markdown no forman parte de la cifra que se verifica
     incidencias: list[Incidencia] = []
     verificadas = 0
     no_trazables = 0
@@ -618,6 +621,18 @@ def competidores_del_proyecto(ficha: FichaMarca | None, study_dir: Path | None) 
     return vistos
 
 
+_SUFIJOS_VERBALES = (
+    "", "s", "es", "r", "rse", "rlo", "rla", "rlos", "rlas", "me", "te", "se", "nos", "mos", "n", "ndo", "ndose", "do", "da", "dos", "das",
+    "ble", "bles", "cion", "ciones", "tivo", "tiva", "tivos", "tivas", "ron", "ba", "ban", "ra", "ran", "re", "ren", "ria", "rian", "ras",
+    "rme", "rnos", "rte", "ran", "ras", "mos", "dor", "dora", "dores", "doras",
+)
+
+
+def _es_palabra_comun(tok: str, stems: Sequence[str]) -> bool:
+    """`compararse` = «compara» + «rse»: un tallo seguido de una terminación española corriente es una palabra normal, no un medio inventado."""
+    return any(tok.startswith(st) and tok[len(st):] in _SUFIJOS_VERBALES for st in stems)
+
+
 def verify_entities(
     texto: str,
     ficha: FichaMarca | None = None,
@@ -735,6 +750,8 @@ def verify_entities(
             or tok in allowed_brand_words_norm
         ):
             continue
+        if _es_palabra_comun(tok, stems):
+            continue  # «compararse», «comparables», «guiar»: palabras corrientes, no el nombre de un medio
         if any(stem in tok for stem in stems):
             _add_inc(
                 f"Medio, dominio o entidad sin extensión no catalogada: '{tok}'",
@@ -799,6 +816,13 @@ def verify_entities(
     return incidencias
 
 
+_LEXICO_PROMESA = re.compile(
+    r"garantiz|garant[ií]a|asegurad[oa]s?|resultados?\s+seguros?|\b100\s*%|sin\s+riesgos?|infalible|\bel\s+mejor\b|\bla\s+mejor\b|"
+    r"n[uú]mero\s+(?:1|uno)|l[ií]der\s+indiscutible|[eé]xito\s+(?:total|seguro|asegurado)|sin\s+duda\s+alguna",
+    flags=re.IGNORECASE,
+)
+
+
 def _check_regex_compliance(
     texto: str,
     plan: Plan | None = None,
@@ -825,6 +849,17 @@ def _check_regex_compliance(
                         bloqueante=True,
                     )
                 )
+
+        # 1b. Un «líder» con 0,0 % de aparición no existe: si nadie aparece, no hay líder
+        for m in re.finditer(r"l[ií]der(?:\s+(?:real|del\s+mercado))*\s+[A-ZÁÉÍÓÚÑ][^.\n:]{0,80}?(?<![0-9,.])0(?:[,.]0+)?\s*%", texto):
+            incidencias.append(
+                Incidencia(
+                    tipo="cifra_no_trazable",  # una afirmación («líder») sin respaldo en los datos
+                    texto=texto[max(0, m.start() - 20): m.end() + 20].strip(),
+                    sugerencia="Si ninguna marca aparece en las respuestas no hay líder: dilo así en lugar de nombrar a una marca con 0,0 % de aparición.",
+                    bloqueante=True,
+                )
+            )
 
         # 2. Comparativas denigratorias hacia competidores en el texto
         # Sin `competidores` (caso del kit o sin proyecto) rige la lista histórica; con ellos, los del proyecto.
@@ -966,6 +1001,10 @@ def compliance(
         )
         existing_texts = {inc.texto for inc in incidencias}
         for inc in llm_out.incidencias:
+            # Una «promesa de resultado» solo cuenta si el fragmento promete algo (garantías, 100 %, sin riesgo, «el mejor»…):
+            # los verbos de planificación («asegurar que los bots rastreen», «cerrar la brecha») no son promesas.
+            if inc.tipo == "promesa_resultado" and not _LEXICO_PROMESA.search(inc.texto):
+                continue
             if inc.texto not in existing_texts:
                 incidencias.append(inc)
     except Exception:

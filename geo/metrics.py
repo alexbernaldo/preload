@@ -671,9 +671,12 @@ def build_brand_summary_metrics(
         for _, r in t3[t3["marca"] == marca_brief].iterrows()
     }
 
+    # Si ni la marca de cabeza aparece en una sola respuesta, no hay líder: la clasificación completa es un empate a cero
+    sin_apariciones = bool(len(t1_esp)) and float(row_lider.get("tasa_aparicion", 0.0)) == 0.0
     return {
         "marca_brief": marca_brief,
-        "lider_espontaneo": str(row_lider.get("marca", "")),
+        **({"sin_apariciones": True} if sin_apariciones else {}),  # solo aparece cuando ocurre: el resumen del kit no cambia
+        "lider_espontaneo": "" if sin_apariciones else str(row_lider.get("marca", "")),
         "puesto_espontaneo": int(row_esp.get("puesto", 0)),
         "total_marcas": int(len(t1_esp)),
         "score_espontaneo": round(float(row_esp.get("score", 0.0)), 2),

@@ -15,6 +15,7 @@ from geo.prompts_select import is_kit_study
 from geo.config import BRIEF_MD, LLM_MODEL, LLM_PROVIDER, REFERENCE_DATA_DIR, RUNS_DIR
 from geo.detection import detect
 from geo.export import export_docx, export_md
+from geo.discovery import descubrir
 from geo.findings import generate_findings
 from geo.intake import load_brief
 from geo.judge import judge_ensemble
@@ -94,6 +95,7 @@ class Run:
         modo: Literal["cliente", "prospecto"] = "cliente",
         brief_path: str | Path | None = None,
         marca_prospecto: str | None = None,
+        ficha_prospecto: FichaMarca | None = None,
         provider: str | None = None,
         run_dir: Path | None = None,
         study_dir: Path | None = None,
@@ -105,6 +107,7 @@ class Run:
         self.modo: Literal["cliente", "prospecto"] = modo
         self.brief_path: Path = Path(brief_path) if brief_path else BRIEF_MD
         self.marca_prospecto: str | None = marca_prospecto
+        self.ficha_prospecto: FichaMarca | None = ficha_prospecto  # lo que se escribió en el asistente (sector, ciudad, dominio, competidores)
         self.provider: str = (
             provider or os.getenv("LLM_PROVIDER", LLM_PROVIDER) or "mock"
         ).strip().lower()
@@ -475,7 +478,7 @@ class Run:
 
         def _do_intake(prov: str) -> None:
             if self.modo == "prospecto" and self.marca_prospecto:
-                ficha = _prospect_ficha(self.marca_prospecto, marcas, kit=is_kit_study(self.study_dir))
+                ficha = _prospect_ficha(self.marca_prospecto, marcas, kit=is_kit_study(self.study_dir), ficha=self.ficha_prospecto)
                 faltantes: list[str] = []
             else:
                 ficha, faltantes = load_brief(self.brief_path, provider=prov)
@@ -488,7 +491,8 @@ class Run:
             "intake",
             ficha_file,
             "intake_v1",
-            _hash_obj({"brief": str(self.brief_path), "modo": self.modo, "marca": self.marca_prospecto}),
+            _hash_obj({"brief": str(self.brief_path), "modo": self.modo, "marca": self.marca_prospecto,
+                       "ficha": self.ficha_prospecto.model_dump_json() if self.ficha_prospecto else None}),
             lambda: _do_intake(self.provider),
             fallback_fn=lambda: _do_intake("mock"),
             force=force,
@@ -571,15 +575,23 @@ class Run:
 
         market_obj = self.load_market()
 
-        # 6. findings
+        # 6. findings (el kit no descubre marcas: su catálogo es cerrado)
+        descubiertas = None if kit else descubrir(df_ej, marcas, excluir=[ficha.marca, *ficha.competidores_declarados])
+        if descubiertas:
+            tdir = self.run_dir / "tablas"
+            tdir.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame(
+                [{"nombre": c["nombre"], "apariciones": c["apariciones"], "motores": ", ".join(c["motores"]), "dominio": c["dominio"],
+                  "n": c["apariciones"], "evidencia_ids": c["evidencia_ids"]} for c in descubiertas]
+            ).to_parquet(tdir / "T13.parquet", index=False)
         findings_file = self.run_dir / "findings.json"
         self._run_tracked_step(
             "findings",
             findings_file,
             "deterministic_f6",
-            _hash_obj({"marca": ficha.marca, "market": market_obj.no_declaradas_relevantes}),
+            _hash_obj({"marca": ficha.marca, "market": market_obj.no_declaradas_relevantes, "descubiertas": [c["nombre"] for c in descubiertas or []]}),
             lambda: self.save_hallazgos(
-                generate_findings(tablas, ficha=ficha, contraste_mercado=market_obj)
+                generate_findings(tablas, ficha=ficha, contraste_mercado=market_obj, descubiertas=descubiertas)
             ),
             force=force,
         )

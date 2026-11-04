@@ -48,6 +48,27 @@ class _ProspectNarrativeLLM(BaseModel):
     correo_comercial: str
 
 
+
+def _sin_negrita_en_cifras(narr: Any) -> Any:
+    """Quita los asteriscos de Markdown que rodean las cifras (`**11.050 €**`) en cada campo de texto de la narrativa."""
+    from geo.text import quitar_negrita_en_cifras
+
+    return narr.model_copy(update={k: quitar_negrita_en_cifras(v) for k, v in narr.model_dump().items() if isinstance(v, str)})
+
+
+def _frente_al_lider(lider: str, ap_lider: float, sc_lider: float) -> str:
+    """Comparación con el líder; si ninguna marca aparece no hay líder y se dice."""
+    if not lider:
+        return "sin que ninguna de las marcas monitorizadas aparezca en las respuestas de los asistentes"
+    return f"frente al líder {lider} ({ap_lider:.1f} % de aparición y score {sc_lider:.2f})"
+
+
+def _frase_lider_mercado(lider: str, ap_lider: float, sc_lider: float) -> str:
+    if not lider:
+        return "El análisis competitivo no identifica líder: ninguna de las marcas monitorizadas aparece en las respuestas de los asistentes."
+    return (f"El análisis competitivo confirma que el líder del mercado en visibilidad en IA es {lider} "
+            f"con un {ap_lider:.1f} % de aparición espontánea y un score de {sc_lider:.2f}.")
+
 def _df_to_markdown_table(df: pd.DataFrame, columns: list[tuple[str, str]]) -> str:
     """Convierte un DataFrame en una tabla Markdown limpia usando la lista `(col_name, header_label)`."""
     if df.empty:
@@ -332,7 +353,7 @@ def _generic_client_narrative(
     resumen = (
         f"{marca} registra en las consultas espontáneas del estudio un {ap_esp:.1f} % de aparición "
         f"(puesto {puesto} de {total_m}) con un Score de Citación de {sc_esp:.2f} puntos y un {rec_esp:.1f} % "
-        f"de recomendación activa frente al líder {lider} ({ap_lider:.1f} % de aparición y score {sc_lider:.2f}). "
+        f"de recomendación activa {_frente_al_lider(lider, ap_lider, sc_lider)}. "
         f"En menciones asistidas presenta un {neg_asis:.1f} % de menciones con advertencias y una fuerza media de {fm_asis:.2f}. "
         f"Para corregir las brechas detectadas se propone un plan de acción de {len(plan.acciones)} iniciativas en 4 fases "
         f"con una inversión total estimada de {coste_total:,.0f} €."
@@ -354,9 +375,8 @@ def _generic_client_narrative(
     )
 
     competencia = (
-        f"El análisis competitivo confirma que el líder del mercado en visibilidad en IA es {lider} "
-        f"con un {ap_lider:.1f} % de aparición espontánea y un score de {sc_lider:.2f}. "
-        f"{marca} se sitúa en la posición {puesto} con un {ap_esp:.1f} % de aparición."
+        f"{_frase_lider_mercado(lider, ap_lider, sc_lider)} "
+        f"{marca} {'se sitúa en la posición ' + str(puesto) + ' con un ' + format(ap_esp, '.1f') + ' % de aparición.' if lider else 'registra un 0,0 % de aparición espontánea.'}"
     )
 
     estrategia = (
@@ -563,6 +583,7 @@ def write_client(
         provider=active_provider,
         use_cache=use_cache,
     )
+    narrative = _sin_negrita_en_cifras(narrative)
 
     contexto_cifras = {
         "metrics": metrics_summary,
@@ -613,6 +634,7 @@ def write_client(
             provider=active_provider,
             use_cache=False,
         )
+        narrative = _sin_negrita_en_cifras(narrative)
         final_rev_narr = compliance(
             "\n\n".join(narrative.model_dump().values()),
             plan=plan,
@@ -657,7 +679,8 @@ def write_client(
         if not h.aprobado:
             continue
         evs_str = "; ".join(
-            f"`{e.metrica}` = {e.valor} ({e.tabla}, n={e.n}, respuestas de apoyo: {', '.join(e.ejecucion_ids[:3])})"
+            f"`{e.metrica}` = {e.valor} ({e.tabla}, n={e.n}, respuestas de apoyo: "
+            f"{', '.join(e.ejecucion_ids[:3]) if e.ejecucion_ids else 'ninguna: la ausencia se observa en todas las respuestas'})"
             for e in h.evidencias
         )
         # En el cuerpo solo se remite a la evidencia; el detalle técnico (indicadores e identificadores) va al anexo.
@@ -784,8 +807,6 @@ def build_default_prospect_ficha(
 ) -> FichaMarca:
     """Ficha del prospecto cuando no hay brief. Caso del kit: la oftalmológica histórica; otro sector: la ficha del
     proyecto (si se da) o una neutra construida con `marcas.csv`, sin sector, ciudades ni competidores del kit."""
-    if not kit and ficha is not None:
-        return ficha
     dom = "clinica.example" if kit else f"{normalize(marca_nombre).replace(' ', '')}.example"
     rol = "Clínica oftalmológica del sector" if kit else "Marca del sector"
     if marcas_catalogo:
@@ -796,7 +817,7 @@ def build_default_prospect_ficha(
                 break
     if not kit:
         rivales = [m.nombre for m in (marcas_catalogo or []) if m.nombre != marca_nombre and m.nivel == "foco"][:3]
-        return FichaMarca(
+        base = FichaMarca(
             marca=marca_nombre,
             web=f"https://{dom}",
             sector="Sector del estudio",
@@ -812,6 +833,11 @@ def build_default_prospect_ficha(
             audiencia="Dirección General y Dirección de Marketing (Prospecto sin brief previo)",
             formato="Auditoría ejecutiva de captación + correo comercial",
         )
+        if ficha is None:
+            return base
+        # Lo que el usuario escribió (sector, ciudad, dominio, competidores…) manda; lo demás, los valores neutros
+        propios = {k: v for k, v in ficha.model_dump().items() if v not in (None, "", [], {}) and k in ficha.model_fields_set}
+        return base.model_copy(update=propios)
     return FichaMarca(
         marca=marca_nombre,
         web=f"https://{dom}",
@@ -901,13 +927,13 @@ def write_prospect(
         f"Estimado equipo de Dirección de {marca},\n\n"
         f"En reload. hemos realizado un estudio sectorial independiente sobre cómo recomiendan los asistentes "
         f"de IA a {sector_txt} tras analizar {n_total} ejecuciones en ChatGPT, Gemini, "
-        f"Perplexity y Claude (nota: diagnóstico elaborado a partir de datos públicos y sintéticos del sector, "
+        f"Perplexity y Claude (nota: diagnóstico elaborado a partir de {'datos públicos y sintéticos del sector' if kit else 'las respuestas de los propios asistentes'}, "
         f"sin brief interno previo de {destino_txt}).\n\n"
         f"Los resultados muestran una oportunidad muy clara para {marca}: aunque aparece en el {ap_esp:.1f} % "
         f"de las consultas espontáneas sin marca (n={n_esp}, puesto {puesto} de {n_marcas} con un Score de Citación de "
         f"{sc_esp:.2f} puntos), solo recibe una recomendación principal activa en el {rec_esp:.1f} % de las "
         f"ocasiones, y en consultas asistidas presenta un {neg_asis:.1f} % de menciones con advertencias que "
-        f"frenan la conversión frente al líder {lider} ({ap_lider:.1f} % de aparición).\n\n"
+        f"frenan la conversión{(' frente al líder ' + lider + ' (' + format(ap_lider, '.1f') + ' % de aparición)') if lider else ''}.\n\n"
         f"Hemos preparado tres intervenciones concretas sobre datos estructurados, contenidos de decisión y "
         f"gestión de objeciones para transformar esas apariciones pasivas en {conversion_txt}. "
         f"¿Tendrían 20 minutos esta semana para revisar el informe completo con sus evidencias?"
@@ -953,7 +979,7 @@ def write_prospect(
         "0. Nota metodológica (Modo Prospecto sin brief)": (
             f"Esta auditoría de captación para **{marca}** se ha generado sin brief interno, "
             f"construyendo la ficha base a partir del catálogo público del sector (`marcas.csv`) "
-            f"y de las {n_total} ejecuciones del estudio sintético GEO."
+            f"y de las {n_total} ejecuciones del estudio{' sintético' if kit else ''} GEO."
         ),
         "1. Gancho": prosp_out.gancho,
         "2. Oportunidad (3 hallazgos clave)": prosp_out.oportunidad,
@@ -964,6 +990,7 @@ def write_prospect(
 
     contexto_cifras = {
         "metrics": metrics_prosp,
+        "estudio": {"ejecuciones": n_total, "ejecuciones_espontaneas": n_esp, "marcas": n_marcas},  # cifras que cita la nota metodológica
         "tablas": tablas,
         "hallazgos": hallazgos_prosp,
         "plan": plan_prosp,
@@ -989,7 +1016,7 @@ def write_prospect(
         "prompt_version": writer_version,
         "coste_estimado_llm_eur": stats["estimated_cost_eur"],
         "sin_brief": True,
-        "datos_sinteticos": True,
+        "datos_sinteticos": bool(kit),
     }
 
     return Propuesta(

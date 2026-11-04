@@ -10,6 +10,7 @@ import { PanelGrafico } from './panels'
 import { useStudySummary } from '@/features/data/api'
 import { modelosPorMotor } from '@/lib/motor'
 import { fmtPuntos } from './charts'
+import { SinApariciones } from './SinApariciones'
 
 function indicadores(d: Diagnosis, filaMarca: FilaT1 | undefined): KpiItem[] {
   const i = d.indicadores
@@ -62,6 +63,15 @@ export default function DiagnosticoPage() {
   }
 
   const d = q.data
+  if (d.sinApariciones) {
+    return (
+      <>
+        {cabecera}
+        <p>Marca del proyecto: <strong>{d.marcaProyecto}</strong></p>
+        <SinApariciones projectId={id} />
+      </>
+    )
+  }
   const filasT1 = d.graficos.T1 ?? []
   const filaMarca = filasT1.find((f) => f.marca === d.marcaProyecto)
   const visibles = ESPECIFICACIONES.filter((s) => (!s.soloEn || s.soloEn === ambito) && (d.graficos[s.tabla]?.length ?? 0) > 0 && !(s.tabla in d.noAplica))

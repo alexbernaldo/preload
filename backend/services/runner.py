@@ -346,7 +346,7 @@ class JobRunner:
             run = engine.make_run(project_dir=self.store.project_dir(pid), study_dir=study, modo=p["tipo"],
                                   brief_path=self.store.inputs_dir(pid) / "brief.txt",
                                   marca_prospecto=(inputs.read_prospect(self.store, pid) or {}).get("marca") if p["tipo"] == "prospecto" else None,
-                                  provider=provider, hooks=hooks)
+                                  provider=provider, hooks=hooks, ficha_prospecto=prospect_ficha)
             run.on_event = hooks.on_event
             run.on_progress = hooks.on_progress
             run.run_all(auto_approve=continuo, stop_at_checkpoint=not continuo)

@@ -382,6 +382,7 @@ class Diagnosis(BaseModel):
     ambito: Literal['espontanea', 'asistida']
     marca_proyecto: str
     lider: str | None = None
+    sin_apariciones: bool = False  # ninguna marca monitorizada aparece en las respuestas (ámbito espontáneo)
     indicadores: dict[str, Any]
     graficos: dict[str, Any]
     no_aplica: dict[str, Any] | None = None
@@ -476,6 +477,27 @@ class ProposalMeta(BaseModel):
     motores: list[ProposalEngineModels]
     ejecuciones: int | None = None
     limitacion_busqueda: str | None = None
+
+
+class DiscoveredBrand(BaseModel):
+    nombre: str
+    apariciones: int
+    motores: list[str]
+    dominio: str | None = None
+    evidencia_ids: list[str]
+
+
+class DiscoveredBrands(BaseModel):
+    candidatas: list[DiscoveredBrand]
+
+
+class AddDiscovered(BaseModel):
+    nombres: list[str]
+
+
+class AddedBrands(BaseModel):
+    anadidas: list[str]
+    marcas: int
 
 
 class Proposal(BaseModel):

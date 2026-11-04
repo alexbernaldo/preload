@@ -6,6 +6,9 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query, status
 
 from backend.api_models import (
+    AddDiscovered,
+    AddedBrands,
+    DiscoveredBrands,
     ContrasteMercado,
     ExecutionDetail,
     ExecutionPage,
@@ -33,6 +36,23 @@ def get_projects_id_market(
     store: ProjectStore = Depends(get_store),
 ) -> Any:
     return results.get_market(store, id)
+
+
+@router.get("/projects/{id}/market/discovered", response_model=DiscoveredBrands, summary="Marcas recomendadas que no se monitorizan")
+def get_projects_id_market_discovered(
+    id: str,
+    store: ProjectStore = Depends(get_store),
+) -> Any:
+    return results.get_discovered(store, id)
+
+
+@router.post("/projects/{id}/market/discovered/add", response_model=AddedBrands, summary="Añade candidatas al estudio")
+def post_projects_id_market_discovered_add(
+    id: str,
+    body: AddDiscovered,
+    store: ProjectStore = Depends(get_store),
+) -> Any:
+    return results.add_discovered(store, id, body.nombres)
 
 
 @router.put("/projects/{id}/market", response_model=ContrasteMercado, summary="Guarda la competencia")

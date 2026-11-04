@@ -94,10 +94,13 @@ def read_prospect(store: ProjectStore, pid: str) -> dict[str, Any] | None:
 
 
 def ficha_from_prospect(p: dict[str, Any]) -> FichaMarca:
+    from geo.intake import separar_sector
+
     dom = (p.get("dominio") or "").strip()
     ciudad = (p.get("ciudad") or "").strip()
+    sector, subsector = separar_sector(p["sector"])  # «Educación · academias de idiomas» -> sector y subsector
     return FichaMarca(
-        marca=p["marca"].strip(), web=f"https://{dom}" if dom else None, sector=p["sector"].strip(),
+        marca=p["marca"].strip(), web=f"https://{dom}" if dom else None, sector=sector, subsector=subsector,
         ciudades=[ciudad] if ciudad else [], ciudad_principal=ciudad or None,
         competidores_declarados=[c.strip() for c in p.get("competidores", []) if c.strip()],
         objetivo_principal=f"Incrementar la recomendación activa y el posicionamiento espontáneo de {p['marca'].strip()} en asistentes de IA.",

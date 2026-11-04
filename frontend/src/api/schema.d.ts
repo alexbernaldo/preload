@@ -402,6 +402,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/projects/{id}/market/discovered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Marcas recomendadas que no se monitorizan */
+        get: operations["get_projects_id_market_discovered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/market/discovered/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Añade candidatas al estudio */
+        post: operations["post_projects_id_market_discovered_add"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/projects/{id}/market": {
         parameters: {
             query?: never;
@@ -1054,6 +1088,22 @@ export interface components {
             nota?: string;
             excluida?: boolean;
         };
+        DiscoveredBrands: {
+            candidatas: {
+                nombre: string;
+                apariciones: number;
+                motores: string[];
+                dominio?: string | null;
+                evidencia_ids: string[];
+            }[];
+        };
+        AddDiscovered: {
+            nombres: string[];
+        };
+        AddedBrands: {
+            anadidas: string[];
+            marcas: number;
+        };
         ContrasteMercado: {
             marcas: components["schemas"]["MarcaMercado"][];
             no_declaradas_relevantes: string[];
@@ -1182,6 +1232,8 @@ export interface components {
             ambito: "espontanea" | "asistida";
             marca_proyecto: string;
             lider?: string | null;
+            /** @description Ninguna marca monitorizada aparece en las respuestas (solo ámbito espontáneo). */
+            sin_apariciones?: boolean;
             indicadores: {
                 [key: string]: unknown;
             };
@@ -2634,6 +2686,57 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
+    get_projects_id_market_discovered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Correcto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveredBrands"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    post_projects_id_market_discovered_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDiscovered"];
+            };
+        };
+        responses: {
+            /** @description Correcto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedBrands"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     get_projects_id_market: {
         parameters: {
             query?: never;
@@ -2880,7 +2983,7 @@ export interface operations {
     get_projects_id_invalidation: {
         parameters: {
             query: {
-                cambio: "ficha" | "market" | "findings" | "plan";
+                cambio: "ficha" | "market" | "findings" | "plan" | "marcas";
             };
             header?: never;
             path: {

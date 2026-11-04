@@ -53,6 +53,7 @@ export function useDiagnosis(id: string, ambito: Ambito) {
         ambito: d.ambito,
         marcaProyecto: d.marca_proyecto,
         lider: d.lider ?? null,
+        sinApariciones: d.sin_apariciones ?? false,
         indicadores: d.indicadores as Indicadores,
         graficos: d.graficos as Graficos,
         noAplica: d.no_aplica ?? {},

@@ -25,6 +25,11 @@ os.environ.update(
 os.chdir(ROOT)
 sys.path.insert(0, str(ROOT))
 
+import geo.settings as _ajustes  # noqa: E402
+
+# Los modelos de un `.env` real (p. ej. los de la prueba con OpenRouter) no existen en el catálogo del servidor falso: valores por defecto
+os.environ.update({k: v for k, v in _ajustes.DEFAULTS.items() if k.startswith(("ENGINE_MODEL", "LLM_MODEL"))})
+
 spec = importlib.util.spec_from_file_location("fake_openrouter", ROOT / "scripts" / "fake_openrouter.py")
 fake = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(fake)  # type: ignore[union-attr]

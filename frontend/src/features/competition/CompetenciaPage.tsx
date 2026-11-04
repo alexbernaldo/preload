@@ -8,6 +8,7 @@ import { useApproveCheckpoint, useRecompute } from '@/features/data/checkpoints'
 import { isNotReady, pct, ROLES_MARCA } from '@/features/data/common'
 import { RecalcConfirm } from '@/features/data/RecalcConfirm'
 import { useMarket, useSaveMarket } from './api'
+import { DescubiertasPanel } from './DescubiertasPanel'
 
 type Marca = ContrasteMercado['marcas'][number]
 type Rol = Marca['rol']
@@ -24,13 +25,6 @@ function Editor({ id, inicial, aprobado }: { id: string; inicial: ContrasteMerca
 
   const cambiar = (nombre: string, parche: Partial<Marca>) =>
     setBorrador((b) => ({ ...b, marcas: b.marcas.map((m) => (m.nombre === nombre ? { ...m, ...parche } : m)) }))
-
-  const anadirCandidata = (nombre: string) =>
-    setBorrador((b) => ({
-      ...b,
-      marcas: [...b.marcas, { nombre, rol: 'contexto', declarada_en_brief: false, detectada_en_datos: false, tasa_aparicion_espontanea: 0, nota: 'Añadida al estudio; se calculará al recalcular.' }],
-      candidatas_no_catalogadas: (b.candidatas_no_catalogadas ?? []).filter((c) => c !== nombre),
-    }))
 
   const columnas: ColumnDef<Marca, unknown>[] = [
     { header: 'Marca', accessorKey: 'nombre' },
@@ -84,20 +78,7 @@ function Editor({ id, inicial, aprobado }: { id: string; inicial: ContrasteMerca
         )}
         {guardar.isError && <ErrorState error={guardar.error} />}
       </Panel>
-      <Panel title="Marcas candidatas no catalogadas">
-        {(borrador.candidatas_no_catalogadas ?? []).length === 0 ? (
-          <p>No se han detectado marcas nuevas en las respuestas.</p>
-        ) : (
-          <ul>
-            {(borrador.candidatas_no_catalogadas ?? []).map((c) => (
-              <li key={c}>
-                {c} <Button aria-label={`Añadir ${c} al estudio`} onClick={() => anadirCandidata(c)}>Añadir al estudio</Button>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p><small>Añadir una marca recalcula la detección, el juez y todo lo posterior.</small></p>
-      </Panel>
+      <DescubiertasPanel id={id} />
       <CheckpointBar
         n={1}
         approved={aprobado}

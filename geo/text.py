@@ -186,3 +186,11 @@ def segmentos_por_marca(
             i += 1
 
     return segments
+
+
+_NEGRITA_CIFRA = re.compile(r"(\*{2}|__)(\s*[+-]?[\d][\d.,]*\s*(?:%|€|pp|pts|puntos|euros)?\s*)(\*{2}|__)")
+
+
+def quitar_negrita_en_cifras(texto: str) -> str:
+    """`**11.050 €**` -> `11.050 €`: las cifras salen sin Markdown en el texto final y en lo que se verifica."""
+    return _NEGRITA_CIFRA.sub(lambda m: m.group(2).strip(), texto) if texto else texto

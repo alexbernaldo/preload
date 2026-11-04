@@ -59,11 +59,13 @@ export default function ResumenPage() {
     const i = diag.data.indicadores
     const fila = diag.data.graficos.T1?.find((f) => f.marca === diag.data.marcaProyecto)
     const fuente = fila ? <SourceNote tabla="T1" n={fila.n} /> : undefined
-    if (i.score_espontaneo !== undefined) {
+    if (diag.data.sinApariciones) {
+      kpis.push({ label: 'Marcas que aparecen', value: 'Ninguna', note: 'Ninguna marca monitorizada aparece en las respuestas', highlight: true })
+    } else if (i.score_espontaneo !== undefined) {
       kpis.push({ label: 'Score espontáneo', value: formatScore(i.score_espontaneo), note: i.puesto_espontaneo !== undefined ? `Puesto ${formatNum(i.puesto_espontaneo)} de ${formatNum(i.total_marcas ?? 0)}` : undefined, source: fuente, highlight: true })
     }
-    if (i.tasa_aparicion_espontanea !== undefined) kpis.push({ label: 'Aparición espontánea', value: pct(i.tasa_aparicion_espontanea), source: fuente })
-    if (i.pct_recomendacion_activa_espontanea !== undefined) kpis.push({ label: 'Recomendación activa', value: pct(i.pct_recomendacion_activa_espontanea), source: fuente })
+    if (!diag.data.sinApariciones && i.tasa_aparicion_espontanea !== undefined) kpis.push({ label: 'Aparición espontánea', value: pct(i.tasa_aparicion_espontanea), source: fuente })
+    if (!diag.data.sinApariciones && i.pct_recomendacion_activa_espontanea !== undefined) kpis.push({ label: 'Recomendación activa', value: pct(i.pct_recomendacion_activa_espontanea), source: fuente })
   }
   if (findings.data) kpis.push({ label: 'Hallazgos', value: formatNum(findings.data.length) })
   if (plan.data) {

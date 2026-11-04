@@ -4,7 +4,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import type { components } from '@/api/schema'
 import { useProject } from '@/api/hooks'
 import { Button, Chip, DataTable, EmptyState, ErrorState, Input, PageHeader, Panel, Select } from '@/components'
-import { formatNum } from '@/lib/format'
+import { conPlural, formatNum } from '@/lib/format'
 import { modelosPorMotor, motorConModelo } from '@/lib/motor'
 import { useExecutions, useStudySummary } from './api'
 import { ExecutionDrawer } from './ExecutionDrawer'
@@ -104,12 +104,12 @@ export default function DatosdelestudioPage() {
       <PageHeader title="Datos del estudio" description="Explora cada respuesta de los asistentes, con las marcas resaltadas y la evaluación del juez." />
       {resumen.data && (
         <div className="meta-line" aria-label="Resumen del estudio">
-          <Chip tone="neutral">{`${formatNum(resumen.data.ejecuciones)} ejecuciones`}</Chip>
+          <Chip tone="neutral">{conPlural(resumen.data.ejecuciones, 'ejecución', 'ejecuciones')}</Chip>
           {resumen.data.motores.map((m) => <Chip key={m} tone="neutral">{motorConModelo(m, modelosPorMotor(resumen.data.modelos_motor)[m])}</Chip>)}
-          <Chip tone="neutral">{`${formatNum(resumen.data.repeticiones)} repeticiones`}</Chip>
-          <Chip tone="neutral">{`${formatNum(resumen.data.prompts)} prompts · ${formatNum(resumen.data.marcas)} marcas`}</Chip>
-          <Chip tone="spont" dot>{`${formatNum(resumen.data.espontaneas)} espontáneas`}</Chip>
-          <Chip tone="assist" dot>{`${formatNum(resumen.data.asistidas)} asistidas`}</Chip>
+          <Chip tone="neutral">{conPlural(resumen.data.repeticiones, 'repetición', 'repeticiones')}</Chip>
+          <Chip tone="neutral">{`${conPlural(resumen.data.prompts, 'prompt', 'prompts')} · ${conPlural(resumen.data.marcas, 'marca', 'marcas')}`}</Chip>
+          <Chip tone="spont" dot>{conPlural(resumen.data.espontaneas, 'espontánea', 'espontáneas')}</Chip>
+          <Chip tone="assist" dot>{conPlural(resumen.data.asistidas, 'asistida', 'asistidas')}</Chip>
         </div>
       )}
       {resumen.data?.busquedas_motor && (

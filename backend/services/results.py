@@ -21,7 +21,7 @@ TABLE_TITLES = {
     "T1": "Ranking de marcas por score", "T2": "Marca por motor", "T3": "Embudo por intención", "T4": "Marca por ciudad",
     "T5": "Marca por familia de prompt", "T6": "Perfil de fuentes por marca", "T7": "Dominios más citados", "T8": "Duelos 1 a 1",
     "T9": "Calidad de la mención asistida", "T10": "Consistencia entre repeticiones", "T11": "Brecha frente al líder por intención",
-    "T12": "Ejecuciones sin búsqueda por motor",
+    "T12": "Ejecuciones sin búsqueda por motor", "T13": "Marcas recomendadas fuera del estudio",
 }
 NO_APLICA = {
     "T4": "El estudio no tiene prompts de ciudad.", "T8": "Los duelos 1 a 1 solo aplican a la visibilidad asistida.",
@@ -126,6 +126,41 @@ def _candidatas(store: ProjectStore, pid: str) -> list[str]:
         return list(discover_uncataloged_brands(ej, load_marcas(sf.study_file(d, "marcas"))))
     except Exception:
         return []
+
+
+def get_discovered(store: ProjectStore, pid: str) -> dict[str, Any]:
+    """Marcas que los asistentes recomiendan y no están en marcas.csv (extracción sobre las respuestas ya guardadas, sin LLM)."""
+    store.require(pid)
+    from geo.discovery import descubrir
+    from geo.loader import load_ejecuciones, load_marcas
+    from geo.prompts_select import is_kit_study
+
+    d = store.study_dir(pid)
+    ej_csv, marcas_csv = sf.study_file(d, "ejecuciones"), sf.study_file(d, "marcas")
+    if is_kit_study(d) or not ej_csv.exists() or not marcas_csv.exists():
+        return {"candidatas": []}
+    ej = load_ejecuciones(path=ej_csv, prompts_path=sf.study_file(d, "banco_prompts"))
+    ficha = inputs.current_ficha(store, pid)
+    excluir = [ficha.marca, *ficha.competidores_declarados] if ficha else []
+    return {"candidatas": [{**c, "dominio": c["dominio"] or None} for c in descubrir(ej, load_marcas(marcas_csv), excluir=excluir)]}
+
+
+def add_discovered(store: ProjectStore, pid: str, nombres: list[str]) -> dict[str, Any]:
+    """Añade al estudio (marcas.csv, nivel contexto) las candidatas elegidas. Después hay que recalcular desde la detección."""
+    disponibles = {c["nombre"]: c for c in get_discovered(store, pid)["candidatas"]}
+    elegidas = [disponibles[n] for n in dict.fromkeys(nombres) if n in disponibles]
+    if not elegidas:
+        raise unprocessable("candidatas_no_validas", "Ninguna de las marcas elegidas está entre las recomendadas sin monitorizar.")
+    study = store.study_dir(pid)
+    marcas = sf.read_brands(study)
+    for c in elegidas:
+        marcas.append({"nombre": c["nombre"], "nivel": "contexto", "rol": "Competidor recomendado por los asistentes", "dominio": c["dominio"] or "", "alias": []})
+    ficha = inputs.current_ficha(store, pid)
+    probs = sf.validate_brands(marcas, ficha.marca if ficha else None, list(ficha.competidores_declarados or []) if ficha else [])
+    if probs:
+        raise unprocessable("marcas_invalidas", "; ".join(probs), {"errores": probs})
+    sf.write_brands(study, marcas)
+    return {"anadidas": [c["nombre"] for c in elegidas], "marcas": len(marcas)}
 
 
 def put_market(store: ProjectStore, pid: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -321,7 +356,9 @@ def get_diagnosis(store: ProjectStore, pid: str, ambito: str) -> dict[str, Any]:
             no_aplica[tid] = NO_APLICA.get(tid, "No hay datos para este ámbito.")
             continue
         graficos[tid] = _records(df)
-    return {"ambito": ambito, "marca_proyecto": metrics.get("marca_brief") or "", "lider": metrics.get("lider_espontaneo"),
+    sin = bool(metrics.get("sin_apariciones")) and ambito == "espontanea"
+    return {"ambito": ambito, "marca_proyecto": metrics.get("marca_brief") or "", "lider": None if sin else (metrics.get("lider_espontaneo") or None),
+            "sin_apariciones": sin,
             "indicadores": _clean(indicadores), "graficos": graficos, "no_aplica": no_aplica}
 
 
