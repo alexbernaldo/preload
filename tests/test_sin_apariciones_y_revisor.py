@@ -170,3 +170,19 @@ def test_el_prospecto_elige_contraste_competidores_fuera_del_radar_y_el_mas_fuer
     assert [h.titulo for h in sel] == ["tH4", "tH5", "tH1"]  # contraste, fuera del radar y el más fuerte del resto, renumerados
     sin = seleccionar_hallazgos_prospecto(hs[:3])  # si no existen, por prioridad
     assert [h.titulo for h in sin] == ["tH1", "tH2", "tH3"]
+
+
+def test_las_instituciones_publicas_son_alternativas_y_no_competidores(datos):
+    from geo.findings import es_institucion_publica
+
+    assert es_institucion_publica("Escuela Oficial de Idiomas") and es_institucion_publica("Universidad de Alcalá")
+    assert not es_institucion_publica("What's Up!") and not es_institucion_publica("British Council")
+    ej, marcas, tablas, ficha = datos
+    desc = [{"nombre": "What's Up!", "apariciones": 21, "motores": ["ChatGPT"], "dominio": "", "evidencia_ids": ["EJ-0001"]},
+            {"nombre": "Escuela Oficial de Idiomas", "apariciones": 19, "motores": ["ChatGPT"], "dominio": "", "evidencia_ids": ["EJ-0002"]},
+            {"nombre": "My English School", "apariciones": 12, "motores": ["ChatGPT"], "dominio": "", "evidencia_ids": ["EJ-0003"]},
+            {"nombre": "Cambly", "apariciones": 5, "motores": ["ChatGPT"], "dominio": "", "evidencia_ids": ["EJ-0004"]}]
+    h = next(x for x in generate_findings(tablas, ficha, descubiertas=desc) if "fuera del radar" in x.titulo)
+    assert "3 competidores fuera del radar" in h.titulo  # sin la escuela oficial
+    assert "What's Up! (21), My English School (12), Cambly (5)" in h.descripcion
+    assert "alternativas públicas Escuela Oficial de Idiomas (19)" in h.descripcion

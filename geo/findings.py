@@ -1,11 +1,12 @@
 """Motor determinista de hallazgos priorizados con evidencias (F6)."""
 
+import re
 from typing import Literal
 import pandas as pd
 
 from geo.config import FINDINGS_THRESHOLDS, MAX_FINDINGS
 from geo.sectors import es_caso_del_kit, es_sanitario
-from geo.text import formato_es, redondear
+from geo.text import formato_es, normalize, redondear
 from geo.schemas import (
     ContrasteMercado,
     Evidencia,
@@ -31,6 +32,17 @@ def _sample_ids(raw_ids: object, k: int = 3) -> list[str]:
         return []
     ids = [str(x) for x in list(raw_ids) if str(x)]  # type: ignore[arg-type]
     return ids[: max(k, 3)]
+
+
+_PUBLICA = re.compile(
+    r"escuela\s+oficial|oficial\s+de\s+idiomas|universidad|ayuntamiento|instituto\s+cervantes|centro\s+cultural|biblioteca|junta\s+de|ministerio|generalitat|comunidad\s+de",
+    re.IGNORECASE,
+)
+
+
+def es_institucion_publica(nombre: str) -> bool:
+    """Escuelas oficiales, universidades, ayuntamientos…: la IA las recomienda como alternativa, pero no compiten como marca."""
+    return bool(_PUBLICA.search(normalize(nombre)))
 
 
 def generate_findings(
@@ -71,17 +83,23 @@ def generate_findings(
     n_ej_total = int(tablas["T12"]["n"].sum()) if "T12" in tablas and len(tablas["T12"]) else int(row_marca_t1["n"])
 
     # ---------- Competidores fuera del radar: marcas que los asistentes recomiendan y el estudio no monitoriza ----------
-    fuera = [c for c in (descubiertas or []) if c.get("apariciones", 0) >= 1]
+    fuera_todas = [c for c in (descubiertas or []) if c.get("apariciones", 0) >= 1]
+    publicas = [c for c in fuera_todas if es_institucion_publica(c["nombre"])]  # no son competidores: son alternativas que la IA recomienda
+    fuera = [c for c in fuera_todas if c not in publicas] or fuera_todas
     if fuera and (len(fuera) >= 3 or fuera[0]["apariciones"] >= 2):
         top = fuera[0]
         nombres_top = ", ".join(f"{c['nombre']} ({c['apariciones']})" for c in fuera[:3])
+        alternativas = (
+            "; además, la IA recomienda como alternativas públicas " + ", ".join(f"{c['nombre']} ({c['apariciones']})" for c in publicas[:2])
+            if publicas and fuera is not fuera_todas else ""
+        )
         candidates.append(
             (
                 96.0 if sin_apariciones else 72.0,
                 {
                     "titulo": f"La IA recomienda a {len(fuera)} competidores fuera del radar del estudio",
                     "descripcion": (
-                        f"Los asistentes recomiendan a {len(fuera)} marcas que no están en el estudio; las más citadas (con sus apariciones) son {nombres_top}. "
+                        f"Los asistentes recomiendan a {len(fuera)} marcas que no están en el estudio; las más citadas (con sus apariciones) son {nombres_top}{alternativas}. "
                         f"La primera, {top['nombre']}, aparece en {top['apariciones']} de las {n_ej_total} respuestas "
                         f"({top['apariciones'] / max(n_ej_total, 1) * 100.0:.1f}%)."
                     ),
