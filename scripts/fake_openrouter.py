@@ -222,7 +222,8 @@ def _gen_brands(payload: dict) -> dict:
 def _gen_bank(payload: dict) -> dict:
     ficha = payload.get("ficha") or {}
     fix = _load_fixture("prompt_bank_v1")
-    sector = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", str(ficha.get("sector") or ""))).strip().lower() or "este sector"
+    limpio = lambda t: re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", str(t or ""))).strip().lower()  # noqa: E731
+    sector = limpio(ficha.get("subsector")) or limpio(ficha.get("sector")) or "este sector"  # granularidad del brief
     servicios = ficha.get("servicios_prioritarios") or []
     servicio = str(servicios[0]).lower() if servicios else sector
     plantillas = []

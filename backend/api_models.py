@@ -351,6 +351,7 @@ class PlanResponse(BaseModel):
     presupuesto_max_eur: float | None = None
     carga_semanal: list[WeeklyLoad] | None = None
     aprobado: bool
+    responsables: list[str] | None = None  # responsables válidos según el perfil de sector (sin «equipo médico» fuera de salud)
 
 
 class SimulateRequest(BaseModel):

@@ -33,9 +33,9 @@ def is_kit_study(study_dir: Path | str | None) -> bool:
 
 def render(text: str, ficha: Any = None) -> str:
     """Rellena `{sector}` y `{normativa}` con la ficha y el perfil de sector; sin ficha deja textos genéricos."""
-    from geo.sectors import select_profile
+    from geo.sectors import sector_granular, select_profile
 
-    sector = (getattr(ficha, "sector", "") or "").strip() or "el sector del cliente"
+    sector = sector_granular(ficha) or "el sector del cliente"
     normativa = ((select_profile(ficha).get("normativa") or {}).get("descripcion") or "").strip()
     normativa = " ".join(normativa.split()) or "Publicidad general: sin promesas de resultados ni comparativas denigratorias."
     return text.replace("{sector}", sector).replace("{normativa}", normativa)

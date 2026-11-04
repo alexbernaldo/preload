@@ -290,8 +290,10 @@ MOCK_TEMPLATES: list[tuple[str, str, str, str, str]] = [
 
 
 def sector_text(ficha: FichaMarca) -> str:
-    """Sector en minúsculas y sin paréntesis, para insertarlo en una frase."""
-    return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", ficha.sector or "")).strip().lower() or "este sector"
+    """Sector con la granularidad del brief (subsector si lo hay), en minúsculas y sin paréntesis, para insertarlo en una frase."""
+    from geo.sectors import sector_granular
+
+    return sector_granular(ficha) or "este sector"
 
 
 def servicio_text(ficha: FichaMarca) -> str:

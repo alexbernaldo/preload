@@ -23,3 +23,5 @@ data/cache/
 
 # Capturas de la comprobación visual (no se suben)
 e2e/capturas/
+frontend/test-results/
+e2e/test-results/

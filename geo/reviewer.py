@@ -686,7 +686,7 @@ def verify_entities(
             cn = normalize(comp)
             allowed_brands_norm.add(cn)
             allowed_brand_words_norm.update(cn.split())
-        for c in ficha.ciudades:
+        for c in (*ficha.ciudades, ficha.ciudad_principal, ficha.ciudad_crecimiento):
             if c:
                 allowed_cities_norm.add(normalize(c))
 
@@ -698,7 +698,7 @@ def verify_entities(
             seen_texts.add(label)
             incidencias.append(
                 Incidencia(
-                    tipo="cifra_no_trazable",
+                    tipo="entidad_no_catalogada",
                     texto=label,
                     sugerencia=sug,
                     bloqueante=True,

@@ -28,6 +28,14 @@ export async function unwrap<T>(promise: Promise<FetchResult<T>>): Promise<T> {
   return data as T
 }
 
+/** Lanza `ApiFailure` si la respuesta de openapi-fetch trae un error (las mutaciones no deben tragárselo). */
+export function failOnError(res: { error?: unknown; response: Response }): void {
+  if (res.error !== undefined && res.error !== null) {
+    const e = (res.error as { error?: { message?: string; code?: string } }).error
+    throw new ApiFailure(e?.message ?? 'No se ha podido completar la operación.', res.response.status, e?.code)
+  }
+}
+
 /** El resultado todavía no existe porque el paso que lo produce no ha terminado. */
 export function isNotReady(error: unknown): boolean {
   return error instanceof ApiFailure && (error.status === 404 || error.status === 409)

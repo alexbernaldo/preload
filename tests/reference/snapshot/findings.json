@@ -2,7 +2,7 @@
   {
     "aprobado": true,
     "confianza": "media",
-    "descripcion": "En consultas sin marca sobre Barcelona, Clínica Alborada Visión aparece en el 4.2% de las respuestas (n=24), frente al 54.2% en Madrid (n=24), lo que confirma la hipótesis del cliente sobre la baja visibilidad local en Barcelona.",
+    "descripcion": "En consultas sin marca sobre Barcelona, Clínica Alborada Visión aparece en el 4,2 % de las respuestas (n=24), frente al 54,2 % en Madrid (n=24), lo que confirma la hipótesis del cliente sobre la baja visibilidad local en Barcelona.",
     "evidencias": [
       {
         "ejecucion_ids": [
@@ -36,7 +36,7 @@
   {
     "aprobado": true,
     "confianza": "alta",
-    "descripcion": "FORTALEZA: cuando se consulta por la marca en asistido, Clínica Alborada Visión presenta una reputación sólida con solo un 9.3% de menciones negativas y fuerza media de 1.21 (n=108), frente al 25.9% de Vistalia Oftalmología (n=108) y el 34.3% de Láser Nítida por seguimiento postoperatorio (n=108). Esto contrasta la hipótesis del cliente «con tan buenas reseñas deberíamos salir recomendados»: la reputación es sólida cuando la nombran, pero el problema es la visibilidad espontánea (38.8%, n=240).",
+    "descripcion": "FORTALEZA: cuando se consulta por la marca en asistido, Clínica Alborada Visión presenta una reputación sólida con solo un 9,3 % de menciones negativas y fuerza media de 1,21 (n=108), frente al 25,9 % de Vistalia Oftalmología (n=108) y el 34,3 % de Láser Nítida por seguimiento postoperatorio (n=108). Esto contrasta la hipótesis del cliente «con tan buenas reseñas deberíamos salir recomendados»: la reputación es sólida cuando la nombran, pero el problema es la visibilidad espontánea (38,8 %, n=240).",
     "evidencias": [
       {
         "ejecucion_ids": [
@@ -105,7 +105,7 @@
   {
     "aprobado": true,
     "confianza": "alta",
-    "descripcion": "La aparición espontánea de Clínica Alborada Visión cae en ChatGPT (18.3%, n=60), Claude (15.0%, n=60), muy por debajo de su presencia en Perplexity (65.0%, n=60), Gemini (56.7%, n=60).",
+    "descripcion": "La aparición espontánea de Clínica Alborada Visión cae en ChatGPT (18,3 %, n=60), Claude (15,0 %, n=60), muy por debajo de su presencia en Perplexity (65,0 %, n=60), Gemini (56,7 %, n=60).",
     "evidencias": [
       {
         "ejecucion_ids": [
@@ -166,7 +166,7 @@
   {
     "aprobado": true,
     "confianza": "alta",
-    "descripcion": "Clínica Alborada Visión registra un score espontáneo de 27.97 con un 38.8% de aparición (n=240), frente al líder Grupo Hospitalario Valdecruz con score 75.02 y 90.8% de aparición (n=240) y frente a Instituto Oftálmico Tramuntana con score 51.70 y 68.8% de aparición (n=240).",
+    "descripcion": "Clínica Alborada Visión registra un score espontáneo de 27,97 con un 38,8 % de aparición (n=240), frente al líder Grupo Hospitalario Valdecruz con score 75,02 y 90,8 % de aparición (n=240) y frente a Instituto Oftálmico Tramuntana con score 51,70 y 68,8 % de aparición (n=240).",
     "evidencias": [
       {
         "ejecucion_ids": [
@@ -246,7 +246,7 @@
   {
     "aprobado": true,
     "confianza": "alta",
-    "descripcion": "El brief no incluye a Vistalia Oftalmología, que alcanza un 41.2% de aparición espontánea (n=240); además, el líder real en IA es Grupo Hospitalario Valdecruz con un 90.8% (n=240) y no Tramuntana, y las buenas reseñas de Clínica Alborada Visión solo se traducen en un 6.7% de recomendación activa (n=240).",
+    "descripcion": "El brief no incluye a Vistalia Oftalmología, que alcanza un 41,2 % de aparición espontánea (n=240); además, el líder real en IA es Grupo Hospitalario Valdecruz con un 90,8 % (n=240) y no Tramuntana, y las buenas reseñas de Clínica Alborada Visión solo se traducen en un 6,7 % de recomendación activa (n=240).",
     "evidencias": [
       {
         "ejecucion_ids": [
@@ -293,7 +293,7 @@
   {
     "aprobado": true,
     "confianza": "alta",
-    "descripcion": "Clínica Alborada Visión pasa de un 44.7% de aparición espontánea en Descubrimiento (n=132) a un 25.0% en la fase crítica de Decisión (n=48), donde Grupo Hospitalario Valdecruz alcanza el 97.9% (n=48).",
+    "descripcion": "Clínica Alborada Visión pasa de un 44,7 % de aparición espontánea en Descubrimiento (n=132) a un 25,0 % en la fase crítica de Decisión (n=48), donde Grupo Hospitalario Valdecruz alcanza el 97,9 % (n=48).",
     "evidencias": [
       {
         "ejecucion_ids": [
@@ -340,7 +340,7 @@
   {
     "aprobado": true,
     "confianza": "alta",
-    "descripcion": "El 31.3% de las apariciones de Clínica Alborada Visión se apoya en Rankings o Medios (n=201, calidad media 0.69), frente al 38.3% de Grupo Hospitalario Valdecruz (n=290).",
+    "descripcion": "El 31,3 % de las apariciones de Clínica Alborada Visión se apoya en Rankings o Medios (n=201, calidad media 0,69), frente al 38,3 % de Grupo Hospitalario Valdecruz (n=290).",
     "evidencias": [
       {
         "ejecucion_ids": [

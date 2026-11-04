@@ -51,6 +51,8 @@ def test_estudio_en_vivo_de_otro_sector_hasta_la_propuesta(client, fake_openrout
     assert pasos["queries"]["estado"] == "hecho" and pasos["sources"]["estado"] == "hecho"
     assert all(p["estado"] == "hecho" for p in prog["pasos"]), {p["id"]: p["estado"] for p in prog["pasos"]}  # nada «hecho automático»
     assert client.get(f"/api/projects/{pid}/proposal").status_code == 200
+    plan = client.get(f"/api/projects/{pid}/plan").json()
+    assert "cliente_medico" not in plan["responsables"] and "agencia" in plan["responsables"]  # sin «equipo médico» fuera de salud
 
 
 def test_el_error_de_propuesta_llega_a_la_interfaz(client, fake_openrouter, monkeypatch):

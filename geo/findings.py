@@ -5,6 +5,7 @@ import pandas as pd
 
 from geo.config import FINDINGS_THRESHOLDS, MAX_FINDINGS
 from geo.sectors import es_caso_del_kit, es_sanitario
+from geo.text import formato_es
 from geo.schemas import (
     ContrasteMercado,
     Evidencia,
@@ -663,4 +664,7 @@ def generate_findings(
             )
         )
 
+    for h in hallazgos:  # los textos salen siempre en es-ES (10,0 %), igual que el resto de la aplicación
+        h.titulo = formato_es(h.titulo)
+        h.descripcion = formato_es(h.descripcion)
     return hallazgos

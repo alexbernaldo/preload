@@ -652,19 +652,22 @@ def write_client(
 
     # Construir sección 5 (Hallazgos clave) desde los objetos Hallazgo validados
     hallazgos_lines: list[str] = []
+    anexo_lines: list[str] = []
     for h in hallazgos:
         if not h.aprobado:
             continue
         evs_str = "; ".join(
-            f"`{e.metrica}` = {e.valor} ({e.tabla}, n={e.n}, ej: {', '.join(e.ejecucion_ids[:3])})"
+            f"`{e.metrica}` = {e.valor} ({e.tabla}, n={e.n}, respuestas de apoyo: {', '.join(e.ejecucion_ids[:3])})"
             for e in h.evidencias
         )
+        # En el cuerpo solo se remite a la evidencia; el detalle técnico (indicadores e identificadores) va al anexo.
         hallazgos_lines.append(
             f"### {h.id} · {h.titulo}\n"
             f"- **Prioridad:** {h.prioridad} · **Tipo:** `{h.tipo}` · **Impacto:** `{h.impacto}` · **Confianza:** `{h.confianza}`\n"
             f"- **Descripción:** {h.descripcion}\n"
-            f"- **Evidencia trazable:** {evs_str}"
+            f"- **Evidencia:** las respuestas del estudio que respaldan este hallazgo se detallan en el Anexo A ({h.id})."
         )
+        anexo_lines.append(f"### {h.id} · {h.titulo}\n- **Indicadores y respuestas de apoyo:** {evs_str}")
 
     riesgos_md = "### Riesgos identificados y mitigación\n" + "\n".join(
         f"- {r}" for r in plan.riesgos
@@ -714,6 +717,13 @@ def write_client(
             f"#### Reparto por responsable\n{code_tables['responsables']}"
         ),
     }
+    if anexo_lines:
+        secciones["Anexo A · Trazabilidad de las evidencias"] = (
+            "Detalle técnico de las cifras citadas en los hallazgos: cada indicador con su tabla de origen, el tamaño de "
+            "muestra y las respuestas del estudio que lo respaldan (identificadores de la sección «Datos del estudio»)."
+            + chr(10) + chr(10)
+            + (chr(10) + chr(10)).join(anexo_lines)
+        )
     # Las tablas y algunas frases salen con formato inglés (27.97, 24,300 €); el documento va en es-ES
     secciones = {k: formato_es(v) for k, v in secciones.items()}
 
@@ -759,8 +769,10 @@ def write_client(
 
 
 def sector_texto(ficha: FichaMarca) -> str:
-    """Sector en minúsculas y sin paréntesis, para insertarlo en una frase."""
-    return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", ficha.sector or "")).strip().lower() or "este sector"
+    """Sector con la granularidad del brief, en minúsculas y sin paréntesis, para insertarlo en una frase."""
+    from geo.sectors import sector_granular
+
+    return sector_granular(ficha) or "este sector"
 
 
 def build_default_prospect_ficha(
@@ -788,7 +800,7 @@ def build_default_prospect_ficha(
             marca=marca_nombre,
             web=f"https://{dom}",
             sector="Sector del estudio",
-            subsector=rol,
+            subsector=None,
             competidores_declarados=rivales,
             objetivo_principal=(
                 f"Incrementar la recomendación activa y el posicionamiento espontáneo de {marca_nombre} en asistentes de IA."

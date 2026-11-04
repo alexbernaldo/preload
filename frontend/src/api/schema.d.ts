@@ -1153,6 +1153,8 @@ export interface components {
                 capacidad: number;
             }[];
             aprobado: boolean;
+            /** @description Responsables válidos según el perfil de sector (sin «equipo médico» fuera de salud). */
+            responsables?: string[] | null;
         };
         SimulateRequest: {
             cambios: {

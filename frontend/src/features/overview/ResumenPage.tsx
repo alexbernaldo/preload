@@ -7,7 +7,7 @@ import { CHECKPOINTS, pct } from '@/features/data/common'
 import { useDiagnosis } from '@/features/diagnosis/api'
 import { useFicha } from '@/features/ficha/api'
 import { useFindings } from '@/features/findings/api'
-import { formatDate, formatEur, formatNum } from '@/lib/format'
+import { formatDate, formatEur, formatNum, formatScore } from '@/lib/format'
 import { usePlanResumen, useSelloRevisor } from './api'
 
 const ESTADO: Record<Project['estado'], { texto: string; tono: 'neutral' | 'info' | 'warn' | 'good' | 'bad' }> = {
@@ -60,7 +60,7 @@ export default function ResumenPage() {
     const fila = diag.data.graficos.T1?.find((f) => f.marca === diag.data.marcaProyecto)
     const fuente = fila ? <SourceNote tabla="T1" n={fila.n} /> : undefined
     if (i.score_espontaneo !== undefined) {
-      kpis.push({ label: 'Score espontáneo', value: formatNum(i.score_espontaneo, 1), note: i.puesto_espontaneo !== undefined ? `Puesto ${formatNum(i.puesto_espontaneo)} de ${formatNum(i.total_marcas ?? 0)}` : undefined, source: fuente, highlight: true })
+      kpis.push({ label: 'Score espontáneo', value: formatScore(i.score_espontaneo), note: i.puesto_espontaneo !== undefined ? `Puesto ${formatNum(i.puesto_espontaneo)} de ${formatNum(i.total_marcas ?? 0)}` : undefined, source: fuente, highlight: true })
     }
     if (i.tasa_aparicion_espontanea !== undefined) kpis.push({ label: 'Aparición espontánea', value: pct(i.tasa_aparicion_espontanea), source: fuente })
     if (i.pct_recomendacion_activa_espontanea !== undefined) kpis.push({ label: 'Recomendación activa', value: pct(i.pct_recomendacion_activa_espontanea), source: fuente })

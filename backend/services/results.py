@@ -230,10 +230,14 @@ def plan_warnings(plan: Plan, ficha: FichaMarca, hallazgos: list[Hallazgo]) -> t
     return avisos, [{"semana": int(s), "horas": float(h), "capacidad": CAPACIDAD_SEMANAL_H} for s, h in sorted(carga.items())]
 
 
+from geo.sectors import select_profile  # noqa: E402
+
+
 def _plan_response(store: ProjectStore, pid: str, plan: Plan, ficha: FichaMarca, hall: list[Hallazgo], extra: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     avisos, carga = plan_warnings(plan, ficha, hall)
     return {"plan": plan.model_dump(mode="json"), "avisos": (extra or []) + avisos, "presupuesto_min_eur": ficha.presupuesto_min_eur,
-            "presupuesto_max_eur": ficha.presupuesto_max_eur, "carga_semanal": carga, "aprobado": _checkpoint_ok(store, pid, 3)}
+            "presupuesto_max_eur": ficha.presupuesto_max_eur, "carga_semanal": carga, "aprobado": _checkpoint_ok(store, pid, 3),
+            "responsables": list(select_profile(ficha).get("responsables") or [])}
 
 
 def get_plan(store: ProjectStore, pid: str) -> dict[str, Any]:

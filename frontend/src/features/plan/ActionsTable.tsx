@@ -21,7 +21,7 @@ function SelectCell<V extends string | number>({ value, label, options, onChange
   )
 }
 
-export function ActionsTable({ acciones, avisos, onEdit }: { acciones: PlanAccion[]; avisos: PlanAviso[]; onEdit: (id: string, patch: Patch) => void }) {
+export function ActionsTable({ acciones, avisos, onEdit, responsables }: { acciones: PlanAccion[]; avisos: PlanAviso[]; onEdit: (id: string, patch: Patch) => void; responsables?: string[] | null }) {
   const [openId, setOpenId] = useState<string | null>(null)
   const current = acciones.find((a) => a.id === openId) ?? null
 
@@ -33,8 +33,8 @@ export function ActionsTable({ acciones, avisos, onEdit }: { acciones: PlanAccio
         header: 'Título',
         accessorKey: 'titulo',
         cell: ({ row }) => (
-          <div className="flex min-w-72 items-center gap-2">
-            <Input className={cell} value={row.original.titulo} aria-label={`Título de ${row.original.id}`} onChange={(e) => onEdit(row.original.id, { titulo: e.target.value })} />
+          <div className="flex min-w-[26rem] items-center gap-2">
+            <Input className={cell} title={row.original.titulo} value={row.original.titulo} aria-label={`Título de ${row.original.id}`} onChange={(e) => onEdit(row.original.id, { titulo: e.target.value })} />
             <Button size="sm" className="shrink-0" aria-label={`Editar detalle de ${row.original.id}`} onClick={() => setOpenId(row.original.id)}>Detalle</Button>
           </div>
         ),
@@ -42,7 +42,7 @@ export function ActionsTable({ acciones, avisos, onEdit }: { acciones: PlanAccio
       { header: 'Palanca', cell: ({ row }) => <SelectCell value={row.original.palanca} label={`Palanca de ${row.original.id}`} options={Object.entries(PALANCA).map(([value, label]) => ({ value: value as PlanAccion['palanca'], label }))} onChange={(palanca) => onEdit(row.original.id, { palanca })} /> },
       { header: 'Esfuerzo', cell: ({ row }) => <SelectCell value={row.original.esfuerzo} label={`Esfuerzo de ${row.original.id}`} options={TALLAS.map((t) => ({ value: t, label: TALLA[t] }))} onChange={(esfuerzo) => onEdit(row.original.id, { esfuerzo })} /> },
       { header: 'Impacto', cell: ({ row }) => <SelectCell value={row.original.impacto} label={`Impacto de ${row.original.id}`} options={TALLAS.map((t) => ({ value: t, label: TALLA[t] }))} onChange={(impacto) => onEdit(row.original.id, { impacto })} /> },
-      { header: 'Responsable', cell: ({ row }) => <SelectCell value={row.original.responsable} label={`Responsable de ${row.original.id}`} options={Object.entries(RESPONSABLE).map(([value, label]) => ({ value: value as PlanAccion['responsable'], label }))} onChange={(responsable) => onEdit(row.original.id, { responsable })} /> },
+      { header: 'Responsable', cell: ({ row }) => <SelectCell value={row.original.responsable} label={`Responsable de ${row.original.id}`} options={Object.entries(RESPONSABLE).filter(([value]) => !responsables || responsables.includes(value) || value === row.original.responsable).map(([value, label]) => ({ value: value as PlanAccion['responsable'], label }))} onChange={(responsable) => onEdit(row.original.id, { responsable })} /> },
       { header: 'Fase', cell: ({ row }) => <SelectCell value={row.original.fase_plan} label={`Fase de ${row.original.id}`} options={FASES.map((n) => ({ value: n, label: `Fase ${n}` }))} onChange={(fase_plan) => onEdit(row.original.id, { fase_plan })} /> },
       { header: 'Inicio (sem.)', cell: ({ row }) => <NumberCell value={row.original.semana_inicio} min={1} label={`Semana de inicio de ${row.original.id}`} onChange={(semana_inicio) => onEdit(row.original.id, { semana_inicio })} /> },
       { header: 'Duración (sem.)', cell: ({ row }) => <NumberCell value={row.original.plazo_semanas} min={1} label={`Duración en semanas de ${row.original.id}`} onChange={(plazo_semanas) => onEdit(row.original.id, { plazo_semanas })} /> },
@@ -65,7 +65,7 @@ export function ActionsTable({ acciones, avisos, onEdit }: { acciones: PlanAccio
         },
       },
     ]
-  }, [avisos, onEdit])
+  }, [avisos, onEdit, responsables])
 
   return (
     <>

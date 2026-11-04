@@ -68,7 +68,10 @@ async function recorrer(page: Page, proyecto: string, id: string, ruido: { conso
     await ir(page, `/proyectos/${id}${ruta}`)
     await ver(page, proyecto, nombre, ruido, restos)
     if (nombre === 'datos') {
+      await page.reload()  // F5 en una ruta interna
+      await expect(page.getByRole('heading', { name: 'Datos del estudio' })).toBeVisible()
       const fila = page.locator('tbody tr').first()
+      await fila.waitFor({ timeout: 15000 }).catch(() => undefined)
       if (await fila.count()) {
         await fila.click()
         await page.waitForTimeout(500)
@@ -108,6 +111,8 @@ test('enlace directo a una ruta interna', async ({ page }) => {
   const r = await page.goto('/ajustes')
   await ver(page, 'enlace-directo', 'recarga-de-/ajustes', ruido)
   informe[informe.length - 1].vacios.push(`HTTP ${r?.status()} al abrir /ajustes directamente (recargar o compartir un enlace interno)`)
+  expect(r?.status()).toBe(200)
+  await expect(page.getByRole('heading', { name: 'Ajustes' })).toBeVisible()
 })
 
 test('proyecto del kit', async ({ page, request }) => {

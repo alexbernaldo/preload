@@ -119,6 +119,34 @@ def _clean_competitor_name(raw_item: str) -> str:
     return cleaned
 
 
+_NO_SON_CIUDADES = {"españa", "europa", "google", "internet", "wikipedia", "ia", "geo", "gpt", "chatgpt", "otros", "otras"}
+_TOPONIMO = re.compile(
+    r"[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?:[ ](?:de[ ]la|del|de|la|el)[ ][A-ZÁÉÍÓÚÑ][a-záéíóúñü]+|[ ][A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)*"
+)
+
+
+def _ciudades_del_texto(texto: str) -> list[str]:
+    """Topónimos de un texto de sedes o mercados que no están en la lista de ciudades conocidas.
+
+    Toma los nombres propios que siguen a «en» («2 centros en Valencia y 1 centro en Alicante») y el nombre que abre
+    el texto o un elemento de la lista («Alicante: queremos consolidar…»). Sin paréntesis ni cifras."""
+    limpio = re.sub(r"\([^)]*\)", " ", texto)
+    encontrados: list[str] = []
+
+    def anadir(nombre: str) -> None:
+        nombre = nombre.strip()
+        if nombre and nombre.lower() not in _NO_SON_CIUDADES and nombre not in encontrados:
+            encontrados.append(nombre)
+
+    for m in re.finditer(r"\ben\s+(" + _TOPONIMO.pattern + ")", limpio):
+        anadir(m.group(1))
+    for trozo in re.split(r"[;,·]|\s+y\s+|\s+/\s+", limpio):
+        m = re.match(r"\s*(" + _TOPONIMO.pattern + r")\s*(?::|$)", trozo)
+        if m:
+            anadir(m.group(1))
+    return encontrados
+
+
 def parse_template(text: str) -> FichaMarca:
     """Extrae una FichaMarca de forma determinista mediante regex sobre la plantilla del kit (sin LLM)."""
     kv: dict[str, str] = {}
@@ -201,6 +229,15 @@ def parse_template(text: str) -> FichaMarca:
     for c in CIUDADES_CONOCIDAS:
         if re.search(rf"\b{re.escape(c)}\b", geo_text, flags=re.IGNORECASE):
             ciudades.append(c)
+    # Ciudades que no están en la lista de conocidas (p. ej. Alicante): se toman del propio texto del brief.
+    if ciudad_principal is None:
+        ciudad_principal = next(iter(_ciudades_del_texto(mercado_principal_raw)), None)
+    if ciudad_crecimiento is None:
+        ciudad_crecimiento = next(iter(_ciudades_del_texto(ciudad_crec_raw)), None)
+    for campo in (sedes_raw, mercado_principal_raw, ciudad_crec_raw):  # cada campo por separado: no se unen nombres de campos distintos
+        for extra in _ciudades_del_texto(campo):
+            if extra.lower() not in {c.lower() for c in ciudades}:
+                ciudades.append(extra)
     if ciudad_principal and ciudad_principal not in ciudades:
         ciudades.insert(0, ciudad_principal)
     if ciudad_crecimiento and ciudad_crecimiento not in ciudades:

@@ -2,6 +2,8 @@ import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
   testDir: './',
+  // La comprobación visual crea proyectos y necesita el servidor falso de OpenRouter: solo con VISUAL=1 (make e2e-visual).
+  testIgnore: process.env.VISUAL ? [] : ['comprobacion-visual.spec.ts'],
   timeout: 45000,
   fullyParallel: false,
   forbidOnly: !!process.env.CI,

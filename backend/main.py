@@ -7,8 +7,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
+from fastapi.responses import FileResponse, JSONResponse
 
 from backend.api_models import Health
 from backend.deps import VERSION, get_runner, get_store
@@ -56,5 +55,19 @@ def health() -> Health:
 for module in (projects, inputs, study, run, checkpoints, results, exports, settings, estimates, traces):
     app.include_router(module.router, prefix="/api")
 
-if FRONTEND_DIST.is_dir():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIST, html=True), name="frontend")
+@app.get("/{ruta:path}", include_in_schema=False)
+def aplicacion_web(ruta: str) -> FileResponse:
+    """Sirve el frontend compilado: el fichero estático si existe y, para cualquier otra ruta de la SPA, `index.html`.
+
+    Así F5 y los enlaces directos (`/proyectos/<id>/diagnostico`) funcionan. `/api/*` no entra aquí: si la ruta de la API
+    no existe responde el 404 JSON de siempre, y un fichero con extensión que falta (`/logo.png`) es un 404 real.
+    """
+    raiz = FRONTEND_DIST.resolve()
+    if ruta == "api" or ruta.startswith("api/") or not (raiz / "index.html").is_file():
+        raise HTTPException(status_code=404, detail="No encontrado")
+    candidato = (raiz / ruta).resolve()
+    if ruta and candidato.is_file() and raiz in candidato.parents:
+        return FileResponse(candidato)
+    if Path(ruta).suffix:
+        raise HTTPException(status_code=404, detail="No encontrado")
+    return FileResponse(raiz / "index.html")

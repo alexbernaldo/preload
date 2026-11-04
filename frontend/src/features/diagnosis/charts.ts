@@ -1,5 +1,5 @@
 import type { EChartsOption } from 'echarts'
-import { formatNum, formatPct } from '@/lib/format'
+import { formatNum, formatPct, formatScore } from '@/lib/format'
 import type { FilaT1, FilaT2, FilaT4, FilaT5, FilaT6, FilaT7, FilaT8, FilaT10, FilaT11, FilaT12 } from './api'
 import type { PaletaGrafico } from './colors'
 import { motorConModelo, type ModelosMotor } from '@/lib/motor'
@@ -13,7 +13,10 @@ import { motorConModelo, type ModelosMotor } from '@/lib/motor'
 type Paleta = Pick<PaletaGrafico, 'marca' | 'texto' | 'fondo' | 'neutro' | 'proyecto' | 'lider'>
 
 export const fmtPct = (v: unknown): string => (typeof v === 'number' ? formatPct(v * 100, 1) : '—')
-export const fmtPuntos = (v: unknown): string => (typeof v === 'number' ? formatNum(v, 1) : '—')
+export const fmtPuntos = (v: unknown): string => (typeof v === 'number' ? formatScore(v) : '—')
+
+/** Por debajo de este número de respuestas una cifra por ciudad es orientativa y se marca como «muestra pequeña». */
+export const MUESTRA_PEQUENA = 20
 
 const unicos = <T,>(valores: T[]): T[] => [...new Set(valores)]
 
@@ -33,7 +36,8 @@ function tooltipItem(formato: (v: unknown) => string, etiqueta?: (p: Punto) => s
       const d = (p.data ?? {}) as Partial<Dato>
       const valor = Array.isArray(p.value) ? (p.value[2] as unknown) : p.value
       const cabecera = etiqueta ? etiqueta(p) : `${p.name ?? ''}${p.seriesName ? ` · ${p.seriesName}` : ''}`
-      const origen = d.tabla ? `<br/><small>Origen: ${d.tabla} · n=${formatNum(d.n ?? 0)}</small>` : ''
+      const pequena = d.tabla === 'T4' && (d.n ?? 0) < MUESTRA_PEQUENA ? ' · muestra pequeña' : ''
+      const origen = d.tabla ? `<br/><small>Origen: ${d.tabla} · n=${formatNum(d.n ?? 0)}${pequena}</small>` : ''
       return `${cabecera}<br/><strong>${formato(valor)}</strong>${origen}`
     },
   }
@@ -161,7 +165,7 @@ export function fuentesOption(filas: FilaT6[], p: Paleta): EChartsOption {
     grid: { left: 8, right: 8, top: 56, bottom: 8, containLabel: true },
     legend: { top: 0, type: 'scroll', textStyle: { color: p.texto } },
     tooltip: tooltipItem(fmtPct),
-    xAxis: { type: 'value', max: 1, axisLabel: { formatter: (v: number) => fmtPct(v) } },
+    xAxis: { type: 'value', max: 1, axisLabel: { formatter: (v: number) => fmtPct(v), hideOverlap: true } },
     yAxis: { type: 'category', inverse: true, data: marcas },
     series: tipos.map((tipo, i) => ({
       type: 'bar' as const,
@@ -231,7 +235,7 @@ export function consistenciaOption(filas: FilaT10[], p: Paleta): EChartsOption {
   })
   return {
     ...base(p),
-    grid: { left: 8, right: 8, top: 40, bottom: 8, containLabel: true },
+    grid: { left: 8, right: 40, top: 40, bottom: 8, containLabel: true },
     legend: { top: 0, textStyle: { color: p.texto } },
     tooltip: tooltipItem(fmtPct),
     xAxis: { type: 'value', max: 1, axisLabel: { formatter: (v: number) => fmtPct(v) } },

@@ -2939,6 +2939,12 @@ components:
             - capacidad
         aprobado:
           type: boolean
+        responsables:
+          type: array
+          nullable: true
+          description: Responsables válidos según el perfil de sector (sin «equipo médico» fuera de salud).
+          items:
+            type: string
       required:
       - plan
       - avisos

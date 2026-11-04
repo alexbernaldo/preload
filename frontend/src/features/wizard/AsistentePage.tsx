@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Button, Input, PageHeader, Panel, Textarea } from '@/components'
+import { Button, ErrorState, Input, PageHeader, Panel, Textarea } from '@/components'
 import { api } from '@/api/client'
-import { formatEur } from '@/lib/format'
+import { formatEur, formatNum } from '@/lib/format'
 import type { components } from '@/api/schema'
+import { failOnError } from '@/features/data/common'
 import { ModelValidationNotice } from '@/features/settings/ModelValidationNotice'
 
 type FichaPreview = components['schemas']['FichaPreview']
@@ -68,17 +69,20 @@ export default function AsistentePage() {
     },
   })
 
-  // Estimación total
-  const { data: estimacionTotal } = useQuery({
-    queryKey: ['estimates', projectId, pestanaDatos, tamanoEstudio],
+  // Estimación total del lanzamiento (estudio en vivo + análisis). Se pide al llegar al paso 4, cuando la configuración
+  // del estudio ya está guardada, y nunca se reutiliza una respuesta anterior.
+  const { data: estimacionTotal, error: errorEstimacion, isPending: calculandoEstimacion } = useQuery({
+    queryKey: ['estimates', projectId, pestanaDatos, tamanoEstudio, paso],
     queryFn: async () => {
       if (!projectId) return null
-      const res = await api.GET('/estimates/total', {
-        params: { query: { project_id: projectId } },
-      })
+      const res = await api.GET('/estimates/total', { params: { query: { project_id: projectId } } })
+      failOnError(res)
       return (res.data as Estimate) ?? null
     },
-    enabled: Boolean(projectId && paso >= 3),
+    enabled: Boolean(projectId && paso === 4),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
   })
 
   // Mutación crear proyecto (Paso 1)
@@ -90,6 +94,7 @@ export default function AsistentePage() {
           tipo,
         },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: (data) => {
@@ -108,6 +113,7 @@ export default function AsistentePage() {
         params: { path: { id: projectId } },
         body: { texto },
       })
+      failOnError(res)
       return (res.data as FichaPreview) ?? null
     },
     onSuccess: (data) => {
@@ -138,6 +144,7 @@ export default function AsistentePage() {
           competidores: comps,
         },
       })
+      failOnError(res)
       return (res.data as FichaPreview) ?? null
     },
     onSuccess: (data) => {
@@ -175,6 +182,7 @@ export default function AsistentePage() {
       const res = await api.POST('/projects/{id}/study/brands/propose', {
         params: { path: { id: projectId } },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: (data) => {
@@ -191,6 +199,7 @@ export default function AsistentePage() {
       const res = await api.POST('/projects/{id}/study/prompts/propose', {
         params: { path: { id: projectId } },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: (data) => {
@@ -203,10 +212,11 @@ export default function AsistentePage() {
   // Guarda el tamaño del estudio en vivo (el servidor lo toma como origen de datos «vivo»)
   const guardarConfigEstudio = async (tamano: 'rapido' | 'estandar' | 'completo') => {
     if (!projectId) return
-    await api.PUT('/projects/{id}/study/config', {
+    const res = await api.PUT('/projects/{id}/study/config', {
       params: { path: { id: projectId } },
       body: { tamano, motores: ['ChatGPT', 'Gemini', 'Perplexity', 'Claude'], repeticiones: tamano === 'completo' ? 3 : 2 },
     })
+    failOnError(res)
   }
 
   // Mutación lanzar (Paso 4)
@@ -215,15 +225,16 @@ export default function AsistentePage() {
       if (!projectId) return null
       if (pestanaDatos === 'vivo') await guardarConfigEstudio(tamanoEstudio)
       // Actualizar revisión
-      await api.PATCH('/projects/{id}', {
+      failOnError(await api.PATCH('/projects/{id}', {
         params: { path: { id: projectId } },
         body: { revision },
-      })
+      }))
       // Lanzar
       const res = await api.POST('/projects/{id}/run', {
         params: { path: { id: projectId } },
         body: { confirmo_coste: confirmoCoste },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: () => {
@@ -233,12 +244,16 @@ export default function AsistentePage() {
 
   const costeTotal = estimacionTotal?.total_eur ?? 0
 
+  // Cualquier fallo del servidor (422 de coste sin confirmar, 502 del proveedor, etc.) se muestra en pantalla.
+  const fallo = mutCrear.error ?? mutBrief.error ?? mutProspect.error ?? mutUpload.error ?? mutProposeBrands.error ?? mutProposePrompts.error ?? mutLanzar.error ?? errorEstimacion
+
   return (
     <div className="grid max-w-4xl gap-6 mx-auto w-full">
       <PageHeader
         title="Nuevo análisis"
         description="Asistente de configuración de proyecto, datos del estudio y parámetros de ejecución."
       />
+      {fallo && <ErrorState error={fallo} />}
 
       {/* Indicador de 4 pasos */}
       <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 text-xs font-medium">
@@ -454,7 +469,7 @@ export default function AsistentePage() {
                 onClick={() => setPestanaDatos('csv')}
                 className={`pb-1 ${pestanaDatos === 'csv' ? 'border-b-2 border-[var(--brand-project)] font-bold text-[var(--brand-project)]' : 'text-[var(--fg-muted)]'}`}
               >
-                a) Subir datos del estudio (CSV del kit)
+                a) Subir datos del estudio (CSV)
               </button>
               <button
                 type="button"
@@ -619,18 +634,24 @@ export default function AsistentePage() {
 
             <div className="rounded border bg-[var(--surface-2)] p-4 text-xs grid gap-2">
               <h4 className="font-semibold text-sm">Resumen de coste estimado</h4>
-              <div className="flex justify-between">
-                <span>Total de llamadas previstas:</span>
-                <strong>{estimacionTotal?.total_llamadas ?? 0} llamadas</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Tiempo estimado:</span>
-                <strong>~{estimacionTotal?.minutos ?? 1} minutos</strong>
-              </div>
-              <div className="flex justify-between text-base font-bold text-[var(--brand-project)] border-t pt-2">
-                <span>Coste previsto:</span>
-                <span>{formatEur(costeTotal)}</span>
-              </div>
+              {calculandoEstimacion ? (
+                <p role="status">Calculando la estimación…</p>
+              ) : (
+                <>
+                  <div className="flex justify-between">
+                    <span>Total de llamadas previstas:</span>
+                    <strong>{formatNum(estimacionTotal?.total_llamadas ?? 0)} llamadas</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Tiempo estimado:</span>
+                    <strong>~{formatNum(estimacionTotal?.minutos ?? 0, 1)} minutos</strong>
+                  </div>
+                  <div className="flex justify-between text-base font-bold text-[var(--brand-project)] border-t pt-2">
+                    <span>Coste previsto:</span>
+                    <span>{formatEur(costeTotal)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {costeTotal > 0 && (
@@ -648,7 +669,7 @@ export default function AsistentePage() {
               <Button variant="ghost" onClick={() => setPaso(3)}>Atrás</Button>
               <Button
                 variant="primary"
-                disabled={mutLanzar.isPending || (costeTotal > 0 && !confirmoCoste)}
+                disabled={mutLanzar.isPending || calculandoEstimacion || Boolean(errorEstimacion) || (costeTotal > 0 && !confirmoCoste)}
                 onClick={() => mutLanzar.mutate()}
               >
                 {mutLanzar.isPending ? 'Lanzando análisis...' : 'Lanzar análisis'}

@@ -107,15 +107,18 @@ export default function PlanPage() {
           <table className="w-full text-sm">
             <thead><tr className="text-left"><th scope="col">KPI</th><th scope="col" className="text-right">Actual</th><th scope="col" className="text-right">Objetivo</th><th scope="col" className="text-right">Plazo</th><th scope="col" className="pl-3">Hallazgos</th></tr></thead>
             <tbody>
-              {draft.objetivos.map((o) => (
+              {draft.objetivos.map((o) => {
+                const d = /^score/i.test(o.kpi) ? 2 : 1 // el Score de Citación siempre con dos decimales
+                return (
                 <tr key={o.kpi} className="border-t border-[var(--brand-neutral)]/30 align-top">
                   <td className="py-1.5 pr-3">{o.kpi}</td>
-                  <td className="text-right tabular-nums">{formatNum(o.valor_actual, 1)}</td>
-                  <td className="text-right tabular-nums">{o.valor_objetivo_min === o.valor_objetivo_max ? formatNum(o.valor_objetivo_min, 1) : `${formatNum(o.valor_objetivo_min, 1)} – ${formatNum(o.valor_objetivo_max, 1)}`}</td>
+                  <td className="text-right tabular-nums">{formatNum(o.valor_actual, d)}</td>
+                  <td className="text-right tabular-nums">{o.valor_objetivo_min === o.valor_objetivo_max ? formatNum(o.valor_objetivo_min, d) : `${formatNum(o.valor_objetivo_min, d)} – ${formatNum(o.valor_objetivo_max, d)}`}</td>
                   <td className="text-right tabular-nums">{`${o.plazo_meses} meses`}</td>
                   <td className="pl-3">{o.hallazgos.length ? o.hallazgos.join(', ') : '—'}</td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         )}
@@ -135,7 +138,7 @@ export default function PlanPage() {
       </Panel>
 
       <Panel title="Acciones" source={<span className="text-xs text-[var(--brand-neutral)]">{`${formatNum(acciones.length)} acciones`}</span>}>
-        {acciones.length === 0 ? <EmptyState title="Sin acciones" description="El plan no tiene acciones." /> : <ActionsTable acciones={acciones} avisos={server.avisos} onEdit={edit} />}
+        {acciones.length === 0 ? <EmptyState title="Sin acciones" description="El plan no tiene acciones." /> : <><ActionsTable acciones={acciones} avisos={server.avisos} onEdit={edit} responsables={server.responsables} /><p className="table-hint">Desliza la tabla en horizontal para ver todas las columnas; pasa el cursor sobre un título para leerlo entero.</p></>}
       </Panel>
 
       {acciones.length > 0 && (

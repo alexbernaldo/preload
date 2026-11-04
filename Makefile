@@ -19,8 +19,17 @@ test:
 	$(PY) -m pytest -q
 	cd frontend && npm run typecheck && npm test
 
+# Con la aplicación en marcha (make app) en BASE_URL. Instala el Chromium que corresponde a la versión de Playwright.
 e2e:
-	cd frontend && npx playwright test --config ../e2e/playwright.config.ts
+	cd frontend && npx playwright install chromium && npx playwright test --config ../e2e/playwright.config.ts
+
+# Comprobación visual sin red: capturas en e2e/capturas (ignorada por git). Requiere la app con el servidor falso de OpenRouter.
+# En otra terminal antes: make app-visual
+app-visual:
+	$(PY) scripts/app_visual.py
+
+e2e-visual:
+	cd frontend && npx playwright install chromium && VISUAL=1 npx playwright test --config ../e2e/playwright.config.ts comprobacion-visual
 
 fingerprints:
 	$(PY) scripts/compute_reference_fingerprints.py
@@ -36,4 +45,4 @@ design-check:
 	npx impeccable detect frontend/src --json > coord/reviews/detect_src.json
 	while read r; do npx impeccable detect "http://localhost:$${PORT:-5173}$$r" || exit $$?; done < frontend/design-routes.txt
 
-.PHONY: install dev build app test e2e fingerprints fixtures fake-or design-check
+.PHONY: install dev build app app-visual test e2e e2e-visual fingerprints fixtures fake-or design-check
