@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Button, Checkbox, Input } from '@/components'
+import { Button, Checkbox, Input, Textarea } from '@/components'
 import { conPlural, formatEur } from '@/lib/format'
 
 export interface MarcaEstudio {
@@ -35,7 +35,7 @@ export function MarcasEditor({ marcas, onChange }: { marcas: MarcaEstudio[]; onC
           {marcas.map((m) => (
             <tr key={m.nombre}>
               <td>{m.nombre}</td>
-              <td><Input aria-label={`Rol de ${m.nombre}`} value={m.rol} onChange={(e) => cambiar(m.nombre, { rol: e.target.value })} /></td>
+              <td>{esMarcaDelProyecto(m) ? <span>Marca del proyecto</span> : <Input aria-label={`Rol de ${m.nombre}`} value={m.rol} onChange={(e) => cambiar(m.nombre, { rol: e.target.value })} />}</td>
               <td>
                 <select aria-label={`Nivel de ${m.nombre}`} value={m.nivel} onChange={(e) => cambiar(m.nombre, { nivel: e.target.value as MarcaEstudio['nivel'] })} className="rounded border border-[var(--border)] bg-transparent p-1">
                   <option value="foco">Foco</option>
@@ -86,7 +86,7 @@ export function BancoEditor({ prompts, onChange }: { prompts: PlantillaEstudio[]
                 <td>{p.prompt_id}</td>
                 <td>{p.familia}</td>
                 <td>{p.instanciacion}</td>
-                <td><Input aria-label={`Texto de ${p.prompt_id}`} value={p.plantilla} disabled={!activa} onChange={(e) => cambiar(p.prompt_id, { plantilla: e.target.value })} /></td>
+                <td><Textarea aria-label={`Texto de ${p.prompt_id}`} className="w-full min-w-[22rem]" rows={Math.max(2, Math.ceil(p.plantilla.length / 55))} value={p.plantilla} disabled={!activa} onChange={(e) => cambiar(p.prompt_id, { plantilla: e.target.value })} /></td>
               </tr>
             )
           })}

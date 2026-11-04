@@ -11,6 +11,9 @@ describe('MarcasEditor', () => {
     const onChange = vi.fn()
     render(<MarcasEditor marcas={marcas} onChange={onChange} />)
     expect(screen.getByRole('button', { name: 'Quitar Academia Lingua Turia' })).toBeDisabled()
+    expect(screen.getByText('Marca del proyecto')).toBeInTheDocument()  // la etiqueta visible; la cadena interna no se muestra
+    expect(screen.queryByText('MARCA DEL BRIEF')).toBeNull()
+    expect(screen.queryByLabelText('Rol de Academia Lingua Turia')).toBeNull()
     fireEvent.change(screen.getByLabelText('Rol de Escuela Babel'), { target: { value: 'líder local' } })
     expect(onChange).toHaveBeenLastCalledWith([marcas[0], { ...marcas[1], rol: 'líder local' }])
     fireEvent.click(screen.getByRole('button', { name: 'Quitar Escuela Babel' }))
@@ -47,6 +50,17 @@ describe('BancoEditor', () => {
   it('una plantilla desactivada no se puede editar', () => {
     render(<BancoEditor prompts={[{ ...prompts[0]!, activo: false }]} onChange={() => {}} />)
     expect(screen.getByLabelText('Texto de EDU-DG-01')).toBeDisabled()
+  })
+})
+
+describe('BancoEditor · texto completo', () => {
+  it('la plantilla se edita en un campo multilínea con el texto entero', () => {
+    const larga = 'Tengo 45 años y quiero retomar el inglés para hablar en reuniones de trabajo. ¿Qué academia en [CIUDAD] me recomiendas y por qué razones concretas?'
+    render(<BancoEditor prompts={[{ prompt_id: 'ACA-DP-01', familia: 'Descubrimiento por perfil', instanciacion: 'ciudad', plantilla: larga }]} onChange={() => {}} />)
+    const campo = screen.getByLabelText('Texto de ACA-DP-01')
+    expect(campo.tagName).toBe('TEXTAREA')
+    expect(campo).toHaveValue(larga)
+    expect(Number(campo.getAttribute('rows'))).toBeGreaterThanOrEqual(3)
   })
 })
 
