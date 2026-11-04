@@ -69,6 +69,8 @@ export default function DiagnosticoPage() {
     if (s.soloEn && s.soloEn !== ambito) return { spec: s, motivo: 'Solo se calcula para la visibilidad asistida.' }
     const motivo = d.noAplica[s.tabla]
     if (motivo) return { spec: s, motivo }
+    // Sin ciudades en el estudio el mapa por ciudad no aplica: se omite en lugar de listarlo como gráfico que falta.
+    if (s.tabla === 'T4' && (d.graficos.T4?.length ?? 0) === 0) return null
     if ((d.graficos[s.tabla]?.length ?? 0) === 0) return { spec: s, motivo: 'Este estudio no tiene datos para este gráfico.' }
     return null
   }).filter((x): x is NonNullable<typeof x> => x !== null)

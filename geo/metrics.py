@@ -268,7 +268,8 @@ def bundle(
 
     full = _enrich_evals(evals, df_ej)
     marca_brief = next(
-        (m.nombre for m in marcas if m.es_marca_brief), "Clínica Alborada Visión"
+        (m.nombre for m in marcas if m.es_marca_brief),
+        next((m.nombre for m in marcas if m.nivel == "foco"), marcas[0].nombre if marcas else ""),
     )
 
     # ---------- T1: Ranking de marcas por score (espontánea y asistida separadas) ----------
@@ -616,7 +617,7 @@ def bundle(
 
 def build_brand_summary_metrics(
     tablas: dict[str, pd.DataFrame],
-    marca_brief: str = "Clínica Alborada Visión",
+    marca_brief: str,
 ) -> dict[str, Any]:
     """Construye el diccionario `metrics.json` con las cifras clave y trazables de la marca del brief."""
     t1_esp = tablas["T1_espontanea"]
@@ -627,11 +628,16 @@ def build_brand_summary_metrics(
     t9 = tablas["T9"]
     t10 = tablas["T10"]
 
-    row_esp = t1_esp[t1_esp["marca"] == marca_brief].iloc[0].to_dict() if not t1_esp.empty else {}
-    row_asis = t1_asis[t1_asis["marca"] == marca_brief].iloc[0].to_dict() if not t1_asis.empty else {}
+    def _fila(df: pd.DataFrame) -> dict[str, Any]:
+        """Fila de la marca del brief; vacía si el estudio no tiene datos suyos en esa tabla (p. ej. sin consultas asistidas)."""
+        sel = df[df["marca"] == marca_brief] if not df.empty else df
+        return sel.iloc[0].to_dict() if len(sel) else {}
+
+    row_esp = _fila(t1_esp)
+    row_asis = _fila(t1_asis)
     row_lider = t1_esp.iloc[0].to_dict() if not t1_esp.empty else {}
-    row_t9 = t9[t9["marca"] == marca_brief].iloc[0].to_dict() if not t9.empty else {}
-    row_t10 = t10[t10["marca"] == marca_brief].iloc[0].to_dict() if not t10.empty else {}
+    row_t9 = _fila(t9)
+    row_t10 = _fila(t10)
 
     por_motor = {
         str(r["motor"]): {

@@ -2,6 +2,7 @@
 
 from datetime import datetime
 import json
+import re
 import os
 from pathlib import Path
 from typing import Any, Sequence
@@ -9,6 +10,7 @@ import pandas as pd
 from pydantic import BaseModel
 
 from geo.config import LLM_MODEL_WRITER, LLM_PROVIDER, PROMPTS_DIR
+from geo.prompts_select import is_kit_study, load_prompt
 from geo.findings import generate_findings
 from geo.llm import complete_json, get_llm_stats, resolve_model
 from geo.metrics import build_brand_summary_metrics
@@ -22,7 +24,7 @@ from geo.schemas import (
     Propuesta,
 )
 from geo.strategy import build_plan
-from geo.text import formato_es
+from geo.text import formato_es, normalize
 
 
 class _ClientNarrativeLLM(BaseModel):
@@ -526,13 +528,15 @@ def write_client(
 ) -> Propuesta:
     """Genera la Propuesta completa en modo cliente (10 secciones + anexo), verificada por reviewer."""
     active_provider = (provider or os.getenv("LLM_PROVIDER", LLM_PROVIDER) or "mock").strip().lower()
-    active_model = resolve_model(active_provider, "writer_client_v1", model)
+    kit = is_kit_study(study_dir)
+    writer_version = "writer_client_v1" if kit else "writer_client_v2"
+    active_model = resolve_model(active_provider, writer_version, model)
 
     metrics_summary = build_brand_summary_metrics(tablas, marca_brief=ficha.marca)
     code_tables = _build_code_tables_client(ficha, tablas, plan)
     mock_narr = _mock_client_narrative(ficha, metrics_summary, plan)
 
-    system_prompt = (PROMPTS_DIR / "writer_client_v1.md").read_text(encoding="utf-8")
+    writer_version, system_prompt = load_prompt("writer_client", kit=is_kit_study(study_dir), ficha=ficha)
     payload = {
         "ficha": ficha.model_dump(),
         "metrics_summary": metrics_summary,
@@ -554,7 +558,7 @@ def write_client(
         schema=_ClientNarrativeLLM,
         model=active_model,
         temperature=0.0,
-        prompt_version="writer_client_v1",
+        prompt_version=writer_version,
         mock_builder=lambda: mock_narr,
         provider=active_provider,
         use_cache=use_cache,
@@ -604,7 +608,7 @@ def write_client(
             schema=_ClientNarrativeLLM,
             model=active_model,
             temperature=0.0,
-            prompt_version="writer_client_v1",
+            prompt_version=writer_version,
             mock_builder=lambda: mock_narr,
             provider=active_provider,
             use_cache=False,
@@ -730,7 +734,7 @@ def write_client(
         "fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "proveedor": active_provider,
         "modelo": active_model,
-        "prompt_version": "writer_client_v1",
+        "prompt_version": writer_version,
         "coste_estimado_llm_eur": stats["estimated_cost_eur"],
         "llm_calls": stats["calls"],
         "iteraciones_reescritura": rewrite_iterations,
@@ -754,19 +758,48 @@ def write_client(
     )
 
 
+def sector_texto(ficha: FichaMarca) -> str:
+    """Sector en minúsculas y sin paréntesis, para insertarlo en una frase."""
+    return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", ficha.sector or "")).strip().lower() or "este sector"
+
+
 def build_default_prospect_ficha(
     marca_nombre: str,
     marcas_catalogo: Sequence[Marca] | None = None,
+    *,
+    kit: bool = True,
+    ficha: FichaMarca | None = None,
 ) -> FichaMarca:
-    """Construye una FichaMarca por defecto a partir de marcas.csv cuando no existe brief (modo prospecto)."""
-    dom = "clinica.example"
-    rol = "Clínica oftalmológica del sector"
+    """Ficha del prospecto cuando no hay brief. Caso del kit: la oftalmológica histórica; otro sector: la ficha del
+    proyecto (si se da) o una neutra construida con `marcas.csv`, sin sector, ciudades ni competidores del kit."""
+    if not kit and ficha is not None:
+        return ficha
+    dom = "clinica.example" if kit else f"{normalize(marca_nombre).replace(' ', '')}.example"
+    rol = "Clínica oftalmológica del sector" if kit else "Marca del sector"
     if marcas_catalogo:
         for m in marcas_catalogo:
             if m.nombre == marca_nombre:
                 dom = m.dominio
                 rol = m.rol
                 break
+    if not kit:
+        rivales = [m.nombre for m in (marcas_catalogo or []) if m.nombre != marca_nombre and m.nivel == "foco"][:3]
+        return FichaMarca(
+            marca=marca_nombre,
+            web=f"https://{dom}",
+            sector="Sector del estudio",
+            subsector=rol,
+            competidores_declarados=rivales,
+            objetivo_principal=(
+                f"Incrementar la recomendación activa y el posicionamiento espontáneo de {marca_nombre} en asistentes de IA."
+            ),
+            horizonte_meses=12,
+            presupuesto_min_eur=15000.0,
+            presupuesto_max_eur=25000.0,
+            tono="Riguroso, ejecutivo y consultivo",
+            audiencia="Dirección General y Dirección de Marketing (Prospecto sin brief previo)",
+            formato="Auditoría ejecutiva de captación + correo comercial",
+        )
     return FichaMarca(
         marca=marca_nombre,
         web=f"https://{dom}",
@@ -806,14 +839,16 @@ def write_prospect(
     model: str | None = None,
     use_cache: bool = True,
     study_dir: Path | None = None,
+    ficha: FichaMarca | None = None,
 ) -> Propuesta:
     """Genera una propuesta comercial en modo prospecto (gancho, 3 hallazgos, 3 acciones y correo de 120-180 palabras)."""
     active_provider = (provider or os.getenv("LLM_PROVIDER", LLM_PROVIDER) or "mock").strip().lower()
     active_model = resolve_model(active_provider, "writer_client_v1", model)
 
-    ficha_prosp = build_default_prospect_ficha(marca, marcas_catalogo)
+    kit = is_kit_study(study_dir)
+    ficha_prosp = build_default_prospect_ficha(marca, marcas_catalogo, kit=kit, ficha=ficha)
     hallazgos_prosp = generate_findings(tablas, ficha=ficha_prosp)[:3]
-    plan_prosp = build_plan(ficha_prosp, hallazgos_prosp, tablas, provider=active_provider)
+    plan_prosp = build_plan(ficha_prosp, hallazgos_prosp, tablas, provider=active_provider, study_dir=study_dir)
     top_3_acciones = plan_prosp.acciones[:3]
 
     metrics_prosp = build_brand_summary_metrics(tablas, marca_brief=marca)
@@ -822,6 +857,21 @@ def write_prospect(
     puesto = metrics_prosp["puesto_espontaneo"]
     rec_esp = round(metrics_prosp["pct_recomendacion_activa_espontanea"] * 100.0, 1)
     neg_asis = round(metrics_prosp["pct_negativo_asistida"] * 100.0, 1)
+    # Cifras del estudio citadas en los textos: las del kit se conservan tal cual; en otro sector salen de las tablas.
+    if kit:
+        n_total, n_esp, n_marcas = 624, 240, 10
+        lider, ap_lider = "Grupo Hospitalario Valdecruz", 90.8
+        sector_txt, destino_txt, conversion_txt = "las clínicas oftalmológicas en España", "su clínica", "primeras visitas médicas"
+    else:
+        t12 = tablas.get("T12")
+        n_total = int(t12["n"].sum()) if t12 is not None and "n" in t12.columns and len(t12) else 0
+        t1e = tablas.get("T1_espontanea")
+        fila_e = t1e[t1e["marca"] == marca] if t1e is not None and len(t1e) else None
+        n_esp = int(fila_e["n"].iloc[0]) if fila_e is not None and len(fila_e) else 0
+        n_marcas = int(metrics_prosp["total_marcas"])
+        lider, ap_lider = metrics_prosp["lider_espontaneo"], round(metrics_prosp["tasa_aparicion_lider_espontanea"] * 100.0, 1)
+        sector_txt = f"las marcas de {sector_texto(ficha_prosp)}"
+        destino_txt, conversion_txt = "su marca", "nuevos clientes"
 
     opp_lines = [
         f"1. **{h.titulo} ({h.id}):** {h.descripcion}" for h in hallazgos_prosp
@@ -838,23 +888,23 @@ def write_prospect(
         f"**Asunto:** Auditoría de visibilidad de {marca} en ChatGPT, Gemini, Perplexity y Claude\n\n"
         f"Estimado equipo de Dirección de {marca},\n\n"
         f"En reload. hemos realizado un estudio sectorial independiente sobre cómo recomiendan los asistentes "
-        f"de IA a las clínicas oftalmológicas en España tras analizar 624 ejecuciones en ChatGPT, Gemini, "
+        f"de IA a {sector_txt} tras analizar {n_total} ejecuciones en ChatGPT, Gemini, "
         f"Perplexity y Claude (nota: diagnóstico elaborado a partir de datos públicos y sintéticos del sector, "
-        f"sin brief interno previo de su clínica).\n\n"
+        f"sin brief interno previo de {destino_txt}).\n\n"
         f"Los resultados muestran una oportunidad muy clara para {marca}: aunque aparece en el {ap_esp:.1f} % "
-        f"de las consultas espontáneas sin marca (n=240, puesto {puesto} de 10 con un Score de Citación de "
+        f"de las consultas espontáneas sin marca (n={n_esp}, puesto {puesto} de {n_marcas} con un Score de Citación de "
         f"{sc_esp:.2f} puntos), solo recibe una recomendación principal activa en el {rec_esp:.1f} % de las "
         f"ocasiones, y en consultas asistidas presenta un {neg_asis:.1f} % de menciones con advertencias que "
-        f"frenan la conversión frente al líder Grupo Hospitalario Valdecruz (90,8 % de aparición).\n\n"
+        f"frenan la conversión frente al líder {lider} ({ap_lider:.1f} % de aparición).\n\n"
         f"Hemos preparado tres intervenciones concretas sobre datos estructurados, contenidos de decisión y "
-        f"gestión de objeciones para transformar esas apariciones pasivas en primeras visitas médicas. "
+        f"gestión de objeciones para transformar esas apariciones pasivas en {conversion_txt}. "
         f"¿Tendrían 20 minutos esta semana para revisar el informe completo con sus evidencias?"
     )
 
     mock_prosp = _ProspectNarrativeLLM(
         gancho=(
             f"**Gancho comercial:** {marca} ya aparece en el **{ap_esp:.1f} %** de las consultas espontáneas "
-            f"en IA (n=240, puesto {puesto} de 10 con score {sc_esp:.2f}), pero solo logra recomendación "
+            f"en IA (n={n_esp}, puesto {puesto} de {n_marcas} con score {sc_esp:.2f}), pero solo logra recomendación "
             f"principal en el **{rec_esp:.1f} %** de ellas."
         ),
         oportunidad="\n\n".join(opp_lines),
@@ -862,7 +912,7 @@ def write_prospect(
         correo_comercial=correo_mock,
     )
 
-    system_prompt = (PROMPTS_DIR / "writer_prospect_v1.md").read_text(encoding="utf-8")
+    writer_version, system_prompt = load_prompt("writer_prospect", kit=is_kit_study(study_dir), ficha=ficha_prosp)
     payload = {
         "nota_origen": "Ficha construida con marcas.csv y valores por defecto (sin brief del cliente).",
         "ficha": ficha_prosp.model_dump(),
@@ -881,7 +931,7 @@ def write_prospect(
         schema=_ProspectNarrativeLLM,
         model=active_model,
         temperature=0.0,
-        prompt_version="writer_prospect_v1",
+        prompt_version=writer_version,
         mock_builder=lambda: mock_prosp,
         provider=active_provider,
         use_cache=use_cache,
@@ -891,7 +941,7 @@ def write_prospect(
         "0. Nota metodológica (Modo Prospecto sin brief)": (
             f"Esta auditoría de captación para **{marca}** se ha generado sin brief interno, "
             f"construyendo la ficha base a partir del catálogo público del sector (`marcas.csv`) "
-            f"y de las 624 ejecuciones del estudio sintético GEO."
+            f"y de las {n_total} ejecuciones del estudio sintético GEO."
         ),
         "1. Gancho": prosp_out.gancho,
         "2. Oportunidad (3 hallazgos clave)": prosp_out.oportunidad,
@@ -924,7 +974,7 @@ def write_prospect(
         "fecha": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "proveedor": active_provider,
         "modelo": active_model,
-        "prompt_version": "writer_prospect_v1",
+        "prompt_version": writer_version,
         "coste_estimado_llm_eur": stats["estimated_cost_eur"],
         "sin_brief": True,
         "datos_sinteticos": True,

@@ -11,6 +11,7 @@ from typing import Any, Literal
 import pandas as pd
 
 from geo.budget import validate_and_adjust_plan
+from geo.prompts_select import is_kit_study
 from geo.config import BRIEF_MD, LLM_MODEL, LLM_PROVIDER, REFERENCE_DATA_DIR, RUNS_DIR
 from geo.detection import detect
 from geo.export import export_docx, export_md
@@ -467,13 +468,14 @@ class Run:
         marcas = load_marcas(self.study_dir)
         df_ej = load_ejecuciones(self.study_dir)
         catalogo = load_fuentes(self.study_dir)
+        kit = is_kit_study(self.study_dir)  # el kit conserva los prompts verificados; otro sector usa los neutros
 
         # 1. intake
         ficha_file = self.run_dir / "ficha.json"
 
         def _do_intake(prov: str) -> None:
             if self.modo == "prospecto" and self.marca_prospecto:
-                ficha = _prospect_ficha(self.marca_prospecto, marcas)
+                ficha = _prospect_ficha(self.marca_prospecto, marcas, kit=is_kit_study(self.study_dir))
                 faltantes: list[str] = []
             else:
                 ficha, faltantes = load_brief(self.brief_path, provider=prov)
@@ -516,7 +518,7 @@ class Run:
         self._run_tracked_step(
             "judge",
             evals_file,
-            "judge_v1",
+            "judge_v1" if kit else "judge_v2",
             _hash_obj({"det_rows": len(df_det), "provider": self.provider}),
             lambda: judge_ensemble(
                 df_det,
@@ -524,6 +526,7 @@ class Run:
                 marcas,
                 catalogo,
                 provider=self.provider,
+                prompt_version="judge_v1" if kit else "judge_v2",
                 persist_path=evals_file,
                 on_progress=(lambda d, t: self.on_progress("judge", d, t)) if self.on_progress else None,
             ),
@@ -593,7 +596,7 @@ class Run:
         self._run_tracked_step(
             "plan",
             plan_file,
-            "strategy_v1",
+            "strategy_v1" if kit else "strategy_v2",
             _hash_obj({"ficha": ficha.marca, "h": [h.id for h in hallazgos if h.aprobado]}),
             lambda: self.save_plan(
                 build_plan(ficha, hallazgos, tablas, provider=self.provider, study_dir=self.study_dir)
@@ -625,6 +628,7 @@ class Run:
                     run_id=self.run_id,
                     provider=prov,
                     study_dir=self.study_dir,
+                    ficha=ficha,
                 )
             else:
                 prop = write_client(
@@ -641,7 +645,7 @@ class Run:
         self._run_tracked_step(
             "write",
             propuesta_file,
-            "writer_client_v1" if self.modo == "cliente" else "writer_prospect_v1",
+            ("writer_client_v1" if self.modo == "cliente" else "writer_prospect_v1") if kit else ("writer_client_v2" if self.modo == "cliente" else "writer_prospect_v2"),
             _hash_obj({"modo": self.modo, "marca": ficha.marca, "coste": plan.coste_total_eur}),
             lambda: _do_write(self.provider),
             fallback_fn=lambda: _do_write("mock"),
@@ -676,7 +680,7 @@ class Run:
         self._run_tracked_step(
             "review",
             revision_file,
-            "compliance_v1",
+            "compliance_v1" if kit else "compliance_v2",
             _hash_obj({"secciones": list(propuesta.secciones.keys())}),
             lambda: _do_review(self.provider),
             fallback_fn=lambda: _do_review("mock"),

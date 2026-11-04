@@ -4,6 +4,7 @@ from typing import Literal
 import pandas as pd
 
 from geo.config import FINDINGS_THRESHOLDS, MAX_FINDINGS
+from geo.sectors import es_caso_del_kit, es_sanitario
 from geo.schemas import (
     ContrasteMercado,
     Evidencia,
@@ -440,7 +441,7 @@ def generate_findings(
             (
                 80.0,
                 {
-                    "titulo": "Menor respaldo en rankings y prensa sanitaria frente al líder",
+                    "titulo": f"Menor respaldo en rankings y prensa {'sanitaria' if es_sanitario(ficha_activa) else 'especializada'} frente al líder",
                     "descripcion": (
                         f"El {auth_m:.1f}% de las apariciones de {marca} se apoya en Rankings o Medios "
                         f"(n={n_ap_m}, calidad media {cal_m:.2f}), frente al {auth_l:.1f}% de {lider} "
@@ -602,6 +603,7 @@ def generate_findings(
     if not t5_m.empty:
         r5 = t5_m.iloc[0]
         ap_dp = round(float(r5["tasa_aparicion"]) * 100.0, 1)
+        perfiles_txt = " (miopía infantil, refractiva, cataratas y pilotos)" if es_caso_del_kit(ficha_activa) else ""
         sc_dp = round(float(r5["score"]), 2)
         n_dp = int(r5["n"])
         ev_r9 = [
@@ -624,10 +626,9 @@ def generate_findings(
             (
                 74.0,
                 {
-                    "titulo": "Margen de crecimiento en consultas por perfil de paciente",
+                    "titulo": f"Margen de crecimiento en consultas por perfil de {'paciente' if es_sanitario(ficha_activa) else 'usuario'}",
                     "descripcion": (
-                        f"En consultas de Descubrimiento por perfil (miopía infantil, refractiva, "
-                        f"cataratas y pilotos), {marca} registra un {ap_dp:.1f}% de aparición y "
+                        f"En consultas de Descubrimiento por perfil{perfiles_txt}, {marca} registra un {ap_dp:.1f}% de aparición y "
                         f"un score de {sc_dp:.2f} (n={n_dp})."
                     ),
                     "tipo": "perfil",

@@ -48,8 +48,8 @@ class JuicioEjecucion(BaseModel):
     juicios: list[JuicioMarca]
 
 
-def _load_judge_prompt() -> str:
-    path = PROMPTS_DIR / "judge_v1.md"
+def _load_judge_prompt(prompt_version: str = "judge_v1") -> str:
+    path = PROMPTS_DIR / f"{prompt_version}.md"
     return path.read_text(encoding="utf-8")
 
 
@@ -86,6 +86,7 @@ def _judge_one(
     provider: str | None,
     model: str | None,
     use_cache: bool,
+    prompt_version: str = "judge_v1",
 ) -> JuicioEjecucion:
     respuesta = str(ej_info["respuesta"])
     fuentes_ej = [str(f).strip().lower() for f in ej_info["fuentes"]]
@@ -138,8 +139,8 @@ def _judge_one(
         schema=JuicioEjecucion,
         model=model,
         temperature=0.0,
-        cache_key=f"judge_v1|{ej_id}|{[str(r['marca']) for r in present_rows]}|{hashlib.sha256(user_prompt.encode('utf-8')).hexdigest()}",
-        prompt_version="judge_v1",
+        cache_key=f"{prompt_version}|{ej_id}|{[str(r['marca']) for r in present_rows]}|{hashlib.sha256(user_prompt.encode('utf-8')).hexdigest()}",
+        prompt_version=prompt_version,
         mock_builder=_mock_builder,
         provider=provider,
         use_cache=use_cache,
@@ -156,8 +157,9 @@ def judge_llm(
     model: str | None = None,
     use_cache: bool = True,
     on_progress: Callable[[int, int], None] | None = None,
+    prompt_version: str = "judge_v1",
 ) -> pd.DataFrame:
-    system_prompt = _load_judge_prompt()
+    system_prompt = _load_judge_prompt(prompt_version)
     marca_map: dict[str, Marca] = {m.nombre: m for m in marcas}
 
     if isinstance(ejecuciones, pd.DataFrame):
@@ -218,6 +220,7 @@ def judge_llm(
                     provider,
                     model,
                     use_cache,
+                    prompt_version,
                 )
                 future_map[fut] = ej_id
             first_config_error = None

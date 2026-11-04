@@ -37,8 +37,8 @@ def get_brand_baseline_params(
         return {
             "n_espontanea": 0,
             "tasa_aparicion": 0.0,
-            "aparicion_por_ciudad": {"Madrid": 0.0, "Barcelona": 0.0, "Genérico": 0.0},
-            "pesos_ciudad": {"Madrid": 0.1, "Barcelona": 0.1, "Genérico": 0.8},
+            "aparicion_por_ciudad": {"Genérico": 0.0},
+            "pesos_ciudad": {"Genérico": 1.0},
             "aparicion_por_motor": {},
             "pesos_motor": {},
             "fuerza_presentes": 0.0,

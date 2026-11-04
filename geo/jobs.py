@@ -284,7 +284,7 @@ def list_runs() -> list[dict]:
 
 def _marca_from_state(st: dict) -> str:
     # try ficha.json
-    return st.get("marca_prospecto") or "Alborada"
+    return st.get("marca_prospecto") or st.get("marca") or ""
 
 
 def _parse_date(s):

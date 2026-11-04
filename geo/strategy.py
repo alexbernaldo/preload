@@ -13,6 +13,7 @@ from geo.budget import (
     validate_and_adjust_plan,
 )
 from geo.config import ACTION_LIBRARY, PROMPTS_DIR, get_catalog_domains_by_type
+from geo.prompts_select import is_kit_study, load_prompt
 from geo.llm import complete_json
 from geo.schemas import (
     Accion,
@@ -216,7 +217,7 @@ def _build_mock_selection(
 ) -> _EstrategiaLLMOutput:
     """Construye la selección de objetivos y 13 acciones personalizadas en modo determinista (mock)."""
     objetivos = _build_default_objectives(ficha, hallazgos, tablas)
-    ciudades_brand = ficha.ciudades or ["Madrid", "Barcelona"]
+    ciudades_brand = list(ficha.ciudades)
     ciudades_str = " y ".join(ciudades_brand[:2])
     ciudad_crec = ficha.ciudad_crecimiento or (ficha.ciudades[-1] if ficha.ciudades else "")
 
@@ -309,7 +310,7 @@ def build_plan(
 ) -> Plan:
     """Construye el Plan completo (Objetivos, Fases, Acciones y Presupuesto) validado por código."""
     candidates = select_candidate_templates(hallazgos)
-    system_prompt = (PROMPTS_DIR / "strategy_v1.md").read_text(encoding="utf-8")
+    strategy_version, system_prompt = load_prompt("strategy", kit=is_kit_study(study_dir), ficha=ficha)
 
     cat_path = (study_dir / "fuentes_catalogo.csv") if study_dir and (study_dir / "fuentes_catalogo.csv").exists() else None
     domains_by_type = get_catalog_domains_by_type(cat_path)
@@ -332,7 +333,7 @@ def build_plan(
         schema=_EstrategiaLLMOutput,
         model=model,
         temperature=0.0,
-        prompt_version="strategy_v1",
+        prompt_version=strategy_version,
         mock_builder=lambda: mock_out,
         provider=provider,
         use_cache=use_cache,

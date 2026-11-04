@@ -315,7 +315,7 @@ export default function AsistentePage() {
             <div className="grid gap-1.5">
               <label className="text-xs font-semibold">Nombre del proyecto</label>
               <Input
-                placeholder="Ej. Auditoría GEO · Clínica Alborada"
+                placeholder="Ej. Auditoría GEO · nombre de la marca"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
               />
@@ -413,7 +413,7 @@ export default function AsistentePage() {
                 </div>
                 <div className="grid gap-1">
                   <label className="text-xs font-medium">Sector *</label>
-                  <Input value={prospectSector} onChange={(e) => setProspectSector(e.target.value)} placeholder="Clínica dental" />
+                  <Input value={prospectSector} onChange={(e) => setProspectSector(e.target.value)} placeholder="Sector de la marca" />
                 </div>
                 <div className="grid gap-1">
                   <label className="text-xs font-medium">Ciudad principal *</label>
