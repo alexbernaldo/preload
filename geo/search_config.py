@@ -49,6 +49,32 @@ class Busqueda:
         return ":".join(p for p in (self.motor, self.modo, str(self.max_resultados) if self.max_resultados else None) if p)
 
 
+PROVEEDORES = {"parallel": "Parallel", "exa": "Exa", "perplexity": "Perplexity", "firecrawl": "Firecrawl"}
+CONTEXTO_ES = {"low": "contexto bajo", "medium": "contexto medio", "high": "contexto alto"}
+LIMITACION = (
+    "Limitación metodológica: en los asistentes marcados como «búsqueda externa» las fuentes proceden de un buscador independiente "
+    "cuyos resultados se entregan al modelo, no de la búsqueda propia del asistente. Las fuentes y marcas que ven pueden diferir de las "
+    "que verían los usuarios reales en la aplicación de cada asistente."
+)
+
+
+def es_nativa(b: Busqueda) -> bool:
+    return b.motor == "nativa"
+
+
+def describir(spec: str | Busqueda | None) -> str:
+    """Texto para la interfaz: qué búsqueda usó el asistente (nativa o externa, con proveedor y nº de resultados)."""
+    b = spec if isinstance(spec, Busqueda) else parse(spec)
+    if b.motor == "ninguna":
+        return "Sin búsqueda web"
+    if b.motor == "nativa":
+        return "Búsqueda nativa del asistente" + (f" · {CONTEXTO_ES[b.contexto]}" if b.contexto else "")
+    partes = [f"Búsqueda externa · {PROVEEDORES.get(b.motor, b.motor)}" + (f" (modo {b.modo})" if b.modo else "")]
+    if b.max_resultados:
+        partes.append(f"{b.max_resultados} resultado{'s' if b.max_resultados != 1 else ''}")
+    return " · ".join(partes)
+
+
 def parse(spec: str | None) -> Busqueda:
     """Interpreta el ajuste. Un valor vacío o desconocido se trata como búsqueda nativa (el comportamiento por defecto de OpenRouter)."""
     partes = [p.strip().lower() for p in (spec or "").split(":") if p.strip()]

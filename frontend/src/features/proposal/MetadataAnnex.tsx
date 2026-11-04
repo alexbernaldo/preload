@@ -13,8 +13,9 @@ export function MetadataAnnex({ meta }: { meta: Meta }) {
         <section aria-labelledby="anexo-motores" className="mb-4">
           <h3 id="anexo-motores" className="text-sm font-semibold">Asistentes consultados{meta.ejecuciones != null ? ` · ${formatNum(meta.ejecuciones)} ejecuciones` : ''}</h3>
           <ul className="mt-2 grid gap-1 text-sm">
-            {meta.motores.map((m) => <li key={m.motor}>{motorConModelo(m.motor, m.modelos.join(', '))}</li>)}
+            {meta.motores.map((m) => <li key={m.motor}>{motorConModelo(m.motor, m.modelos.join(', '))}{m.busqueda ? ` · ${m.busqueda}` : ''}</li>)}
           </ul>
+          {meta.limitacion_busqueda && <p className="mt-2 max-w-[72ch] text-sm text-[var(--fg-muted)]">{meta.limitacion_busqueda}</p>}
         </section>
       )}
       {meta.modelos.length > 0 && (

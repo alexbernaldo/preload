@@ -1,3 +1,4 @@
+import { SelectorRepeticiones, repeticionesPorTamano } from './SelectorRepeticiones'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
@@ -55,6 +56,7 @@ export default function AsistentePage() {
   const [marcasEstudio, setMarcasEstudio] = useState<BrandItem[]>([])
   const [promptsEstudio, setPromptsEstudio] = useState<any[]>([])
   const [tamanoEstudio, setTamanoEstudio] = useState<'rapido' | 'estandar' | 'completo'>('estandar')
+  const [repeticiones, setRepeticiones] = useState<number>(repeticionesPorTamano('estandar'))
 
   // Paso 4: Ejecución
   const [revision, setRevision] = useState<'pausas' | 'continuo'>('pausas')
@@ -72,7 +74,7 @@ export default function AsistentePage() {
   // Estimación total del lanzamiento (estudio en vivo + análisis). Se pide al llegar al paso 4, cuando la configuración
   // del estudio ya está guardada, y nunca se reutiliza una respuesta anterior.
   const { data: estimacionTotal, error: errorEstimacion, isPending: calculandoEstimacion } = useQuery({
-    queryKey: ['estimates', projectId, pestanaDatos, tamanoEstudio, paso],
+    queryKey: ['estimates', projectId, pestanaDatos, tamanoEstudio, repeticiones, paso],
     queryFn: async () => {
       if (!projectId) return null
       const res = await api.GET('/estimates/total', { params: { query: { project_id: projectId } } })
@@ -210,11 +212,11 @@ export default function AsistentePage() {
   })
 
   // Guarda el tamaño del estudio en vivo (el servidor lo toma como origen de datos «vivo»)
-  const guardarConfigEstudio = async (tamano: 'rapido' | 'estandar' | 'completo') => {
+  const guardarConfigEstudio = async (tamano: 'rapido' | 'estandar' | 'completo', reps: number = repeticiones) => {
     if (!projectId) return
     const res = await api.PUT('/projects/{id}/study/config', {
       params: { path: { id: projectId } },
-      body: { tamano, motores: ['ChatGPT', 'Gemini', 'Perplexity', 'Claude'], repeticiones: tamano === 'completo' ? 3 : 2 },
+      body: { tamano, motores: ['ChatGPT', 'Gemini', 'Perplexity', 'Claude'], repeticiones: reps },
     })
     failOnError(res)
   }
@@ -578,7 +580,7 @@ export default function AsistentePage() {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => { const v = t.id as 'rapido' | 'estandar' | 'completo'; setTamanoEstudio(v); void guardarConfigEstudio(v) }}
+                        onClick={() => { const v = t.id as 'rapido' | 'estandar' | 'completo'; const r = repeticionesPorTamano(v); setTamanoEstudio(v); setRepeticiones(r); void guardarConfigEstudio(v, r) }}
                         className={`rounded border p-2 text-left ${tamanoEstudio === t.id ? 'border-[var(--brand-project)] bg-[var(--brand-project)]/5' : 'border-[var(--border)]'}`}
                       >
                         <div className="font-medium">{t.label}</div>
@@ -586,6 +588,7 @@ export default function AsistentePage() {
                       </button>
                     ))}
                   </div>
+                  <SelectorRepeticiones value={repeticiones} onChange={(n) => { setRepeticiones(n); void guardarConfigEstudio(tamanoEstudio, n) }} />
                 </div>
               </div>
             )}

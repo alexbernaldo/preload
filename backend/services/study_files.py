@@ -198,6 +198,35 @@ def execution_models(study_dir: Path) -> dict[str, str]:
     return {str(m["ejecucion_id"]): mod for m in read_engine_meta(study_dir) if m.get("ejecucion_id") and (mod := _real_model(m))}
 
 
+def execution_searches(study_dir: Path) -> dict[str, str]:
+    """`Ejecucion_ID` -> descripción de la búsqueda que usó (solo si la ejecución la registró)."""
+    from geo import search_config as sc
+
+    return {str(m["ejecucion_id"]): sc.describir(m["busqueda"]) for m in read_engine_meta(study_dir)
+            if m.get("ejecucion_id") and m.get("busqueda") and not m.get("simulado")}
+
+
+def engine_searches(study_dir: Path) -> dict[str, str]:
+    """Motor -> descripción de la búsqueda (la más reciente registrada)."""
+    from geo import search_config as sc
+
+    out: dict[str, str] = {}
+    for m in read_engine_meta(study_dir):
+        if m.get("motor") and m.get("busqueda") and not m.get("simulado"):
+            out[str(m["motor"])] = sc.describir(m["busqueda"])
+    return out
+
+
+def search_limitation(study_dir: Path) -> str | None:
+    """Frase de limitación metodológica si algún asistente no usó su búsqueda nativa."""
+    from geo import search_config as sc
+
+    for m in read_engine_meta(study_dir):
+        if m.get("busqueda") and not m.get("simulado") and not sc.es_nativa(sc.parse(m["busqueda"])):
+            return sc.LIMITACION
+    return None
+
+
 def engine_models(study_dir: Path) -> dict[str, list[str]]:
     """Motor -> modelos que respondieron de verdad, en orden de aparición."""
     out: dict[str, list[str]] = {}
@@ -213,7 +242,8 @@ def study_summary(study_dir: Path) -> dict[str, Any]:
     d = Path(study_dir)
     ej, ba, ma = (study_file(d, k) for k in ("ejecuciones", "banco_prompts", "marcas"))
     out: dict[str, Any] = {"ejecuciones": 0, "motores": [], "repeticiones": 0, "prompts": 0, "marcas": 0,
-                           "espontaneas": 0, "asistidas": 0, "ciudades": [], "modelos_motor": None}
+                           "espontaneas": 0, "asistidas": 0, "ciudades": [], "modelos_motor": None,
+                           "busquedas_motor": None, "limitacion_busqueda": None}
     if ma.exists():
         out["marcas"] = int(len(read_csv(ma)))
     inst: dict[str, str] = {}
@@ -231,6 +261,8 @@ def study_summary(study_dir: Path) -> dict[str, Any]:
         esp = df["Prompt_ID"].map(inst).isin(ESPONTANEAS)
         out["espontaneas"], out["asistidas"] = int(esp.sum()), int((~esp).sum())
         out["modelos_motor"] = engine_models(d) or None
+        out["busquedas_motor"] = engine_searches(d) or None
+        out["limitacion_busqueda"] = search_limitation(d)
     return out
 
 

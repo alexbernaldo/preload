@@ -375,8 +375,8 @@ def _executions_df(store: ProjectStore, pid: str) -> pd.DataFrame:
     return df
 
 
-def _exec_row(r: pd.Series, modelos: dict[str, str] | None = None) -> dict[str, Any]:
-    return {"modelo": (modelos or {}).get(r["Ejecucion_ID"]), **{"ejecucion_id": r["Ejecucion_ID"], "prompt_id": r["Prompt_ID"], "familia": r.get("Familia", ""), "intencion": r.get("Intención", ""),
+def _exec_row(r: pd.Series, modelos: dict[str, str] | None = None, busquedas: dict[str, str] | None = None) -> dict[str, Any]:
+    return {"modelo": (modelos or {}).get(r["Ejecucion_ID"]), "busqueda": (busquedas or {}).get(r["Ejecucion_ID"]), **{"ejecucion_id": r["Ejecucion_ID"], "prompt_id": r["Prompt_ID"], "familia": r.get("Familia", ""), "intencion": r.get("Intención", ""),
             "instanciacion": r["instanciacion"], "ambito": r["ambito"], "motor": r["Motor"], "repeticion": int(r["Repetición"] or 0),
             "ciudad": r["ciudad"] if isinstance(r["ciudad"], str) else None, "prompt": r["Prompt ejecutado"],
             "marcas_a_evaluar": [m.strip() for m in r["Marcas a evaluar"].split("|") if m.strip()], "fecha": r.get("Fecha/hora", "")}}
@@ -409,8 +409,9 @@ def list_executions(store: ProjectStore, pid: str, *, motor: str | None = None, 
         needle = q.strip().lower()
         df = df[df["Prompt ejecutado"].str.lower().str.contains(needle, regex=False) | df["Respuesta completa"].str.lower().str.contains(needle, regex=False)]
     modelos = sf.execution_models(store.study_dir(pid))
+    busquedas = sf.execution_searches(store.study_dir(pid))
     page = df.iloc[(pagina - 1) * tamano: pagina * tamano]
-    return {"total": int(len(df)), "pagina": pagina, "tamano": tamano, "filas": [_exec_row(r, modelos) for _, r in page.iterrows()]}
+    return {"total": int(len(df)), "pagina": pagina, "tamano": tamano, "filas": [_exec_row(r, modelos, busquedas) for _, r in page.iterrows()]}
 
 
 def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
@@ -453,7 +454,7 @@ def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
                 "tipo_mencion": e.get("tipo_mencion"), "fuerza": int(e["fuerza"]), "sentimiento": e.get("sentimiento"), "tipo_fuente": e.get("tipo_fuente"),
                 "calidad_fuente": None if pd.isna(e.get("calidad_fuente")) else float(e["calidad_fuente"]), "juez": str(e.get("juez", "")),
                 "confianza": float(e.get("confianza_juez", 0.0) or 0.0), "discrepancia": bool(e.get("discrepancia", False)), "fragmento": e.get("fragmento")}))
-    return {"fila": _exec_row(r, sf.execution_models(d)), "respuesta": resp, "resaltados": resaltados, "fuentes": fuentes, "evaluaciones": evals}
+    return {"fila": _exec_row(r, sf.execution_models(d), sf.execution_searches(d)), "respuesta": resp, "resaltados": resaltados, "fuentes": fuentes, "evaluaciones": evals}
 
 
 # ---------------------------------------------------------------- propuesta
@@ -506,11 +507,13 @@ def _proposal_meta(store: ProjectStore, pid: str) -> dict[str, Any] | None:
             if m:
                 modelos.append({"rol": rol, "modelo": m})
     study = store.study_dir(pid)
-    motores = [{"motor": k, "modelos": v} for k, v in sf.engine_models(study).items()]
+    busquedas = sf.engine_searches(study)
+    motores = [{"motor": k, "modelos": v, "busqueda": busquedas.get(k)} for k, v in sf.engine_models(study).items()]
     if not modelos and not motores:
         return None
     ej = sf.study_file(study, "ejecuciones")
-    return {"modelos": modelos, "motores": motores, "ejecuciones": int(len(sf.read_csv(ej))) if ej.exists() else None}
+    return {"modelos": modelos, "motores": motores, "ejecuciones": int(len(sf.read_csv(ej))) if ej.exists() else None,
+            "limitacion_busqueda": sf.search_limitation(study)}
 
 
 def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:

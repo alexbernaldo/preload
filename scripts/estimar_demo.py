@@ -35,7 +35,8 @@ MOTORES = {"ChatGPT": "ENGINE_MODEL_CHATGPT", "Gemini": "ENGINE_MODEL_GEMINI", "
 
 # Tokens por llamada (entrada, salida): iguales a los de la estimación de la aplicación.
 TOK_MOTOR = (1800, 800)
-TOK_MOTOR_NATIVO = (200, 800)  # Perplexity ya integra la búsqueda
+TOK_SALIDA_MOTOR = 1500
+TOK_MOTOR_NATIVO = (200, 1500)  # Perplexity ya integra la búsqueda
 TOK_JUEZ = (850, 180)
 FIJOS: list[tuple[str, str, int, tuple[int, int], int]] = [  # (paso, rol, llamadas, tokens, búsquedas web)
     ("Propuesta de marcas (con búsqueda web, 1 reintento)", "LLM_MODEL_PROPOSER", 2, (3000, 1500), 2),
@@ -74,8 +75,17 @@ def coste(cat: dict[str, dict], rol: str, tokens: tuple[int, int], busquedas: in
 def estimar(cat: dict[str, dict], instancias: int, reps: int) -> dict[str, float]:
     por_motor = {}
     for motor, rol in MOTORES.items():
-        tok = TOK_MOTOR_NATIVO if motor == "Perplexity" else TOK_MOTOR
-        por_motor[motor] = coste(cat, rol, tok, busquedas=1) * instancias * reps
+        # búsqueda configurada por motor (Ajustes · ENGINE_SEARCH_*); Perplexity busca por sí mismo
+        from geo import search_config as sc
+        from geo.settings import get as ajuste
+
+        precio_nativo = cat[ROLES[rol]]["web_search"]
+        if motor == "Perplexity":
+            tok, busq = TOK_MOTOR_NATIVO, precio_nativo
+        else:
+            b = sc.parse(ajuste(f"ENGINE_SEARCH_{motor.upper()}"))
+            tok, busq = (sc.tokens_entrada_estimados(b), TOK_SALIDA_MOTOR), sc.precio_busqueda_usd(b, precio_nativo)
+        por_motor[motor] = (coste(cat, rol, tok) + busq) * instancias * reps
     consultas = instancias * reps * len(MOTORES)
     juez = coste(cat, "LLM_MODEL", TOK_JUEZ) * consultas  # como máximo, una llamada por respuesta
     # tokens de cada llamada × nº de llamadas, más las búsquedas web de ese paso (cada una al precio del catálogo)

@@ -171,6 +171,8 @@ class StudySummary(BaseModel):
     asistidas: int
     ciudades: list[str] | None = None
     modelos_motor: dict[str, list[str]] | None = None  # modelo(s) que respondieron de verdad por motor (solo estudio en vivo)
+    busquedas_motor: dict[str, str] | None = None  # búsqueda que usó cada motor (nativa o externa, con proveedor y nº de resultados)
+    limitacion_busqueda: str | None = None  # frase de limitación metodológica si alguna búsqueda no es la nativa del asistente
 
 
 class UploadResult(BaseModel):
@@ -407,6 +409,7 @@ class ExecutionRow(BaseModel):
     marcas_a_evaluar: list[str] | None = None
     fecha: str | None = None
     modelo: str | None = None  # id del modelo que respondió esta ejecución (solo estudio en vivo)
+    busqueda: str | None = None  # búsqueda que usó esta ejecución (solo estudio en vivo)
 
 
 class ExecutionPage(BaseModel):
@@ -463,6 +466,7 @@ class ProposalModelRole(BaseModel):
 class ProposalEngineModels(BaseModel):
     motor: str
     modelos: list[str]
+    busqueda: str | None = None
 
 
 class ProposalMeta(BaseModel):
@@ -471,6 +475,7 @@ class ProposalMeta(BaseModel):
     modelos: list[ProposalModelRole]
     motores: list[ProposalEngineModels]
     ejecuciones: int | None = None
+    limitacion_busqueda: str | None = None
 
 
 class Proposal(BaseModel):

@@ -977,6 +977,12 @@ export interface components {
             modelos_motor?: {
                 [key: string]: string[];
             } | null;
+            /** @description Búsqueda que usó cada motor (nativa o externa, con proveedor y número de resultados). */
+            busquedas_motor?: {
+                [key: string]: string;
+            } | null;
+            /** @description Frase de limitación metodológica si alguna búsqueda no es la nativa del asistente. */
+            limitacion_busqueda?: string | null;
         };
         UploadResult: {
             informes: components["schemas"]["ValidationFile"][];
@@ -1211,6 +1217,8 @@ export interface components {
             fecha?: string;
             /** @description Id del modelo que respondió esta ejecución (solo estudio en vivo). */
             modelo?: string | null;
+            /** @description Búsqueda que usó esta ejecución (solo estudio en vivo). */
+            busqueda?: string | null;
         };
         ExecutionPage: {
             total: number;
@@ -1275,8 +1283,10 @@ export interface components {
             motores: {
                 motor: string;
                 modelos: string[];
+                busqueda?: string | null;
             }[];
             ejecuciones?: number | null;
+            limitacion_busqueda?: string | null;
         } | null;
         Proposal: {
             /** @enum {string} */

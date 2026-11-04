@@ -51,3 +51,15 @@ describe('MetadataAnnex', () => {
     expect(screen.getByText(/304 ejecuciones/)).toBeInTheDocument()
   })
 })
+
+describe('MetadataAnnex · búsqueda web', () => {
+  it('indica la búsqueda de cada asistente y la limitación metodológica', () => {
+    render(<MetadataAnnex meta={{ ejecuciones: 12, modelos: [], limitacion_busqueda: 'Limitación metodológica: fuentes de un buscador externo.', motores: [
+      { motor: 'ChatGPT', modelos: ['openai/gpt-6.1-terra'], busqueda: 'Búsqueda externa · Parallel (modo fast) · 3 resultados' },
+      { motor: 'Perplexity', modelos: ['perplexity/sonar'], busqueda: 'Búsqueda nativa del asistente' },
+    ] }} />)
+    expect(screen.getByText(/ChatGPT · openai\/gpt-6.1-terra · Búsqueda externa · Parallel \(modo fast\) · 3 resultados/)).toBeInTheDocument()
+    expect(screen.getByText(/Perplexity · perplexity\/sonar · Búsqueda nativa del asistente/)).toBeInTheDocument()
+    expect(screen.getByText(/Limitación metodológica/)).toBeInTheDocument()
+  })
+})

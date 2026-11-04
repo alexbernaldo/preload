@@ -31,7 +31,7 @@ DEFAULTS: dict[str, str] = {
     "PRESENTATION_MODE": "0",
     # Búsqueda web por motor (ver geo/search_config.py) y tope de tokens de salida por motor.
     "ENGINE_SEARCH_CHATGPT": "parallel:fast:3",
-    "ENGINE_SEARCH_GEMINI": "parallel:fast:3",
+    "ENGINE_SEARCH_GEMINI": "parallel:fast:6",
     "ENGINE_SEARCH_CLAUDE": "parallel:fast:3",
     "ENGINE_SEARCH_PERPLEXITY": "nativa",
     "ENGINE_MAX_TOKENS": "3000",

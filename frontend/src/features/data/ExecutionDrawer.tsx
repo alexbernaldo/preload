@@ -43,6 +43,7 @@ export function ExecutionDrawer({ projectId, marcaProyecto, ejecucionId, onClose
             <Chip tone="neutral">{motorConModelo(q.data.fila.motor, q.data.fila.modelo)}</Chip>
             <Chip tone="neutral">{`Repetición ${q.data.fila.repeticion ?? '—'}`}</Chip>
             {q.data.fila.ciudad && <Chip tone="neutral">{q.data.fila.ciudad}</Chip>}
+            {q.data.fila.busqueda && <Chip tone="neutral">{q.data.fila.busqueda}</Chip>}
           </p>
           <h3>Prompt</h3>
           <blockquote className="exec-prompt">{q.data.fila.prompt}</blockquote>

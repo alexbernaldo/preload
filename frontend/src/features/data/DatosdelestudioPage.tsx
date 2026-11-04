@@ -112,6 +112,14 @@ export default function DatosdelestudioPage() {
           <Chip tone="assist" dot>{`${formatNum(resumen.data.asistidas)} asistidas`}</Chip>
         </div>
       )}
+      {resumen.data?.busquedas_motor && (
+        <section aria-label="Búsqueda web de cada asistente" className="search-note">
+          <ul className="search-list">
+            {Object.entries(resumen.data.busquedas_motor).map(([motor, texto]) => <li key={motor}><strong>{motor}</strong>: {texto}</li>)}
+          </ul>
+          {resumen.data.limitacion_busqueda && <p className="search-limit">{resumen.data.limitacion_busqueda}</p>}
+        </section>
+      )}
       {idsFiltrados.length > 0 && (
         <p role="status">
           Mostrando solo la evidencia seleccionada ({formatNum(idsFiltrados.length)} ejecuciones).{' '}

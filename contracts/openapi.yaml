@@ -2386,6 +2386,16 @@ components:
             type: array
             items:
               type: string
+        busquedas_motor:
+          type: object
+          nullable: true
+          description: Búsqueda que usó cada motor (nativa o externa, con proveedor y número de resultados).
+          additionalProperties:
+            type: string
+        limitacion_busqueda:
+          type: string
+          nullable: true
+          description: Frase de limitación metodológica si alguna búsqueda no es la nativa del asistente.
       required:
       - ejecuciones
       - motores
@@ -3067,6 +3077,10 @@ components:
           type: string
           nullable: true
           description: Id del modelo que respondió esta ejecución (solo estudio en vivo).
+        busqueda:
+          type: string
+          nullable: true
+          description: Búsqueda que usó esta ejecución (solo estudio en vivo).
       required:
       - ejecucion_id
       - prompt_id
@@ -3255,11 +3269,17 @@ components:
                 type: array
                 items:
                   type: string
+              busqueda:
+                type: string
+                nullable: true
             required:
             - motor
             - modelos
         ejecuciones:
           type: integer
+          nullable: true
+        limitacion_busqueda:
+          type: string
           nullable: true
       required:
       - modelos
