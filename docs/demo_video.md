@@ -99,12 +99,22 @@ tiempo aprieta, «Ejecutar del tirón» y enseñar después las pantallas ya apr
   «generado automáticamente» por un fallo.
 - **F5 en cualquier pantalla** funciona (el servidor devuelve la aplicación para las rutas internas).
 
-## 6. Fase 6 · prueba real controlada (pendiente de tu orden)
+## 6. Fase 6 · prueba real controlada (hecha el 2026-11-04)
 
-Con `MAX_BUDGET_EUR=3`, y confirmando antes de cada paso las llamadas y el coste previstos:
-(a) `Probar conexión` y validación de modelos; (b) una pregunta corta a cada uno de los cuatro motores; (c) estudio mínimo de
-2–3 instancias × 4 motores × 1 repetición más el análisis completo hasta la propuesta. Al final: coste real, errores y qué falla
-en pantalla.
+Costes medidos con OpenRouter (USD, con la búsqueda web configurada por motor: `parallel:fast` y Perplexity nativo):
+
+| Concepto | Coste real |
+|---|---|
+| Consulta a ChatGPT / Gemini (6 resultados) / Claude / Perplexity | 0,004 / 0,009 / 0,002 / 0,0055 $ |
+| 12 consultas (3 instancias × 4 motores × 1 repetición) | 0,060 $ |
+| Propuesta de marcas con búsqueda externa de 5 resultados | ≈ 0,02 $ (con la búsqueda nativa: 0,059 $) |
+| Estrategia y plan (Sonnet 5.5) | 0,079 $ |
+| Redacción de la propuesta (7 llamadas) | 0,17 $ |
+| Pasos que hay que cerrar antes de grabar | la propuesta de marcas y el banco se cachean por ficha |
+
+Con la búsqueda nativa de Gemini la consulta costó 0,066 $: no es una opción para una demo. Los modelos con razonamiento
+gastan parte del tope de salida: por eso `LLM_MAX_TOKENS=10000` y `ENGINE_MAX_TOKENS=3000` (4000 en Gemini).
+La app muestra qué búsqueda usó cada asistente (Datos del estudio, cajón de ejecución y Anexo de modelos).
 
 ## Opciones futuras: plan gratuito
 

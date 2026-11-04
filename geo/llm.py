@@ -198,6 +198,7 @@ def _call_provider_raw(
                 model=model,
                 temperature=temperature,
                 json_mode=True,
+                max_tokens=_settings.get_int("LLM_MAX_TOKENS"),  # los modelos con razonamiento gastan parte del tope antes del JSON
                 retries=2,
             )
             return res.text, res.tokens_in, res.tokens_out, res.cost_usd, res.model or model
@@ -445,8 +446,11 @@ def complete_json(
                 _TRACKER.cost_eur += estimate_cost_for_model(active_model, tok_in2, tok_out2)
         tok_in += tok_in2
         tok_out += tok_out2
-        parsed2 = json.loads(_extract_json_str(raw_text2))
-        validated = schema.model_validate(parsed2)
+        try:
+            parsed2 = json.loads(_extract_json_str(raw_text2))
+            validated = schema.model_validate(parsed2)
+        except (json.JSONDecodeError, ValidationError) as err2:
+            raise LLMProviderError(f"El modelo no devolvió un JSON válido tras el reintento: {err2}") from err2
 
     if use_cache:
         cache_file.write_text(

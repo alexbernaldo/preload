@@ -34,6 +34,8 @@ DEFAULTS: dict[str, str] = {
     "ENGINE_SEARCH_GEMINI": "parallel:fast:6",
     "ENGINE_SEARCH_CLAUDE": "parallel:fast:3",
     "ENGINE_SEARCH_PERPLEXITY": "nativa",
+    "PROPOSER_SEARCH": "parallel:fast:5",  # búsqueda web de la propuesta de marcas (misma sintaxis que ENGINE_SEARCH_*)
+    "LLM_MAX_TOKENS": "10000",  # tope de salida de las llamadas JSON del análisis (solo se paga lo generado)
     "ENGINE_MAX_TOKENS": "3000",
     "ENGINE_MAX_TOKENS_GEMINI": "4000",
 }

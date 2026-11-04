@@ -324,7 +324,8 @@ def bundle(
                     "evidencia_ids": _truncate_ids(grp_tf["ejecucion_id"].astype(str).tolist()),
                 }
             )
-    t6 = pd.DataFrame(t6_rows)
+    t6 = pd.DataFrame(t6_rows, columns=["marca", "tipo_fuente", "ambito", "n_apariciones_marca", "n", "pct_apariciones",
+                                        "calidad_media_tipo", "calidad_media_marca", "evidencia_ids"])  # con columnas aunque no haya apariciones
 
     # ---------- T7: Dominios más citados donde aparece la marca del brief vs el líder ----------
     lider_nombre = (
@@ -359,7 +360,8 @@ def bundle(
                     "evidencia_ids": _truncate_ids(ej_list),
                 }
             )
-    t7 = pd.DataFrame(t7_rows)
+    t7 = pd.DataFrame(t7_rows, columns=["marca", "rol_comparado", "dominio", "ambito", "n", "n_ejecuciones_marca",
+                                        "tasa_citacion_en_apariciones", "evidencia_ids"])
 
     # ---------- T8: Duelos 1 a 1 (prompts 'par') por par y motor ----------
     par_df = full[full["instanciacion"] == "par"].copy()
@@ -426,7 +428,8 @@ def bundle(
                     "evidencia_ids": _truncate_ids(grp_d["ejecucion_id"].tolist()),
                 }
             )
-    t8 = pd.DataFrame(t8_rows)
+    t8 = pd.DataFrame(t8_rows, columns=["par", "marca_a", "marca_b", "motor", "ambito", "n", "victorias_a", "victorias_b",
+                                        "empates", "ganador", "evidencia_ids"])
 
     # ---------- T9: Calidad de la mención asistida y objeciones recurrentes ----------
     asis_df = full[full["espontanea"] == False].copy()  # noqa: E712
@@ -469,7 +472,10 @@ def bundle(
                 "evidencia_ids": _truncate_ids(ev_source["ejecucion_id"].astype(str).tolist()),
             }
         )
-    t9 = pd.DataFrame(t9_rows).sort_values("fuerza_media", ascending=False).reset_index(drop=True)
+    t9_cols = ["marca", "ambito", "n", "n_apariciones", "tasa_aparicion", "fuerza_media", "%recomendacion_activa", "%negativo",
+               "%desconocimiento", "objeciones_recurrentes", "evidencia_ids"]
+    # Sin prompts asistidos (marca o par) no hay filas: la tabla queda vacía en vez de fallar al ordenar
+    t9 = pd.DataFrame(t9_rows, columns=t9_cols).sort_values("fuerza_media", ascending=False).reset_index(drop=True)
 
     # ---------- T10: Consistencia entre repeticiones (espontánea) ----------
     esp_df = full[full["espontanea"] == True].copy()  # noqa: E712

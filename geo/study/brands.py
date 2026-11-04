@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field, ValidationError
 from geo import llm as _llm
 from geo import openrouter as _openrouter
 from geo import reference as _reference
+from geo import search_config as _search
+from geo import settings as _settings
 from geo.schemas import FichaMarca
 from geo.study.common import (
     MARCAS_COLUMNS,
@@ -312,7 +314,8 @@ def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: i
         + schema_hint
     )
     user = _ficha_payload(ficha, max_foco, max_total)
-    cpath = _brands_cache_file(model, system, user)
+    busqueda = _search.parse(_settings.get("PROPOSER_SEARCH"))
+    cpath = _brands_cache_file(model, f"{system}|{busqueda}", user)
     if use_cache and cpath.exists():  # la propuesta con búsqueda web se paga una sola vez por ficha y modelo
         try:
             return PropuestaMarcas.model_validate(json.loads(cpath.read_text(encoding="utf-8")))
@@ -329,8 +332,9 @@ def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: i
                 model=model,
                 temperature=0.0,
                 json_mode=True,
-                web_search=True,
-                max_tokens=4000,
+                web_search=busqueda.activa,
+                web_config=busqueda,
+                max_tokens=8000,  # los modelos con razonamiento gastan parte del tope antes de escribir el JSON
                 retries=2,
             )
         except _openrouter.OpenRouterError as exc:
@@ -351,6 +355,8 @@ def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: i
             return prop
         except (json.JSONDecodeError, ValidationError) as exc:
             last_err = exc
+            if res.finish_reason == "length":
+                last_err = f"respuesta cortada por el tope de tokens ({exc})"
     raise ProposalError(f"El modelo no devolvió una propuesta de marcas válida: {last_err}")
 
 
