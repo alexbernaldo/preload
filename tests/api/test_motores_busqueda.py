@@ -153,6 +153,38 @@ def test_resolver_redirecciones_sin_tocar_el_resto(monkeypatch):
     assert eng.resolver_redirecciones([urls[1]], {urls[1]: "Título de una página con espacios"}) == []  # no es un dominio y no hay red
 
 
+# ------------------------------------------------------------------ respuestas vacías
+
+
+def test_una_respuesta_vacia_no_se_cachea_y_cuenta_como_fallo(fake_openrouter, monkeypatch, tmp_path):
+    from geo import openrouter as orc
+
+    monkeypatch.setenv("FAKE_OR_EMPTY", "1")
+    with pytest.raises(orc.OpenRouterError, match="Respuesta vacía") as exc:
+        eng.run("Gemini", PROMPT, 1)
+    assert exc.value.retryable and "tool_calls" in str(exc.value)
+    assert not list((eng.CACHE_DIR / "engines").glob("or_*.json"))  # nada en la caché
+    assert eng.run("ChatGPT", PROMPT, 1).texto  # el resto de motores no se ven afectados
+    monkeypatch.delenv("FAKE_OR_EMPTY")
+    assert eng.run("Gemini", PROMPT, 1).texto  # y al funcionar de nuevo se obtiene y se cachea
+
+
+def test_el_estudio_no_da_por_buena_una_tanda_con_muchas_respuestas_vacias(fake_openrouter, monkeypatch, tmp_path):
+    from geo.schemas import FichaMarca, Prompt
+    from geo.study.brands import MarcaPropuesta
+    from geo.study.runner import StudyConfig, StudyFailedError, run_study
+
+    monkeypatch.setenv("FAKE_OR_EMPTY", "1")
+    ficha = FichaMarca(marca="Academia Lingua Turia", sector="Academias de idiomas", objetivo_principal="x", ciudades=["Valencia"])
+    marcas = [MarcaPropuesta(nombre="Academia Lingua Turia", nivel="foco", rol="MARCA DEL BRIEF", dominio="lt.example"),
+              MarcaPropuesta(nombre="Escuela Babel", nivel="foco", rol="competidor declarado", dominio="babel.example")]
+    banco = [Prompt(prompt_id=f"ACA-DG-0{i}", familia="Descubrimiento genérico", intencion="Descubrimiento", prioridad="P1", uso="Publicable",
+                    instanciacion="generico", plantilla=f"¿Qué academia de idiomas elegir? ({i})") for i in range(1, 6)]
+    with pytest.raises(StudyFailedError, match="Fallaron 5 de 20"):  # Gemini vacío = 25 %: supera el 20 % permitido
+        run_study(banco, marcas, ficha, StudyConfig(tamano="rapido", motores=["ChatGPT", "Gemini", "Claude", "Perplexity"], repeticiones=1),
+                  tmp_path, reference=False)
+
+
 # ------------------------------------------------------------------ ajustes y estimación
 
 

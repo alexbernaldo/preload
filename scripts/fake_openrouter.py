@@ -5,7 +5,7 @@ Uso: python scripts/fake_openrouter.py --port 8763
 Rutas: GET /models, GET /key, POST /chat/completions, POST /_config (marcas que citan los motores).
 Fallos (variable de entorno FAKE_OR_FAIL, leída en cada petición): 401 | 402 | 429_once | 500_always | 500_once | bad_json.
 Retraso opcional por petición: FAKE_OR_DELAY_MS.
-Cortes por longitud: FAKE_OR_FINISH=length. Enlaces de redirección de Gemini: FAKE_OR_VERTEX=1 (o sin_titulo). Peticiones recibidas: GET /_requests.
+Cortes por longitud: FAKE_OR_FINISH=length. Enlaces de redirección de Gemini: FAKE_OR_VERTEX=1 (o sin_titulo). Respuesta vacía de Gemini: FAKE_OR_EMPTY=1. Peticiones recibidas: GET /_requests.
 Modelo que declara la respuesta (distinto del pedido, como hace OpenRouter al enrutar): FAKE_OR_RESPOND_MODEL.
 
 Respuestas estructuradas (cuando la petición lleva mensaje de sistema o response_format json):
@@ -478,6 +478,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             prompt = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
             texto, urls = _gen_engine(str(model), str(prompt), web)
+            if os.environ.get("FAKE_OR_EMPTY") and str(model).startswith("google/"):
+                texto = ""  # Gemini con un motor externo: acaba en tool_calls y sin texto
             message["content"] = texto
             usage = {
                 "prompt_tokens": 120 + len(prompt) // 4,
@@ -500,7 +502,7 @@ class Handler(BaseHTTPRequestHandler):
                         {"type": "url_citation", "url_citation": {"url": u, "title": _domain(u)}} for u in urls
                     ]
 
-        resp_obj = {"id": "fake-1", "model": os.environ.get("FAKE_OR_RESPOND_MODEL") or model, "choices": [{"message": message, "finish_reason": "length" if (os.environ.get("FAKE_OR_FINISH") == "length" and not structured) else "stop"}], "usage": usage, **extra}
+        resp_obj = {"id": "fake-1", "model": os.environ.get("FAKE_OR_RESPOND_MODEL") or model, "choices": [{"message": message, "finish_reason": "length" if (os.environ.get("FAKE_OR_FINISH") == "length" and not structured) else ("tool_calls" if (os.environ.get("FAKE_OR_EMPTY") and not message.get("content")) else "stop")}], "usage": usage, **extra}
         self._send(200, resp_obj)
 
     def log_message(self, *args):

@@ -201,6 +201,12 @@ def run(
         api_key=api_key,
         retries=retries,
     )
+    if not (res_chat.text or "").strip():
+        # p. ej. Gemini con un motor de búsqueda externo: termina con `tool_calls` y sin texto. No es una respuesta: no se cachea,
+        # se reintenta una vez y, si sigue vacía, cuenta como fallo de la consulta (el estudio no la rellena en silencio).
+        raise _openrouter.OpenRouterError(
+            f"Respuesta vacía de {chosen} (finish_reason={res_chat.finish_reason}, búsqueda {busqueda}).", status=200, retryable=True
+        )
     urls = list(res_chat.citations)
     for u in _URL_RE.findall(res_chat.text or ""):
         u = u.rstrip(".,;")
