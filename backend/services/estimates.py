@@ -112,10 +112,39 @@ def study_estimate(store: ProjectStore, pid: str) -> dict[str, Any]:
     return _finish(pasos, llamadas / conc * SECONDS_PER_STUDY_CALL / 60.0)
 
 
+def projected_analysis_estimate(n_queries: int) -> dict[str, Any]:
+    """Análisis previsto cuando aún no hay ejecuciones (estudio en vivo): el juez evalúa, como máximo, una vez cada consulta."""
+    tope = gs.get_float("MAX_BUDGET_EUR")
+    juez, redactor = gs.get("LLM_MODEL"), gs.get("LLM_MODEL_WRITER")
+    conc = max(1, gs.get_int("LLM_CONCURRENCY"))
+    eur = lambda model, tin, tout: round(estimate_cost_for_model(model, tin, tout), 6)  # noqa: E731
+    pasos = [
+        {"id": "intake", "nombre": STEP_NAMES["intake"], "llamadas": 1, "tokens_in": 3000, "tokens_out": 1000, "eur": eur(juez, 3000, 1000)},
+        {"id": "judge", "nombre": STEP_NAMES["judge"], "llamadas": n_queries, "tokens_in": n_queries * 850, "tokens_out": n_queries * 180,
+         "eur": eur(juez, n_queries * 850, n_queries * 180)},
+        {"id": "plan", "nombre": STEP_NAMES["plan"], "llamadas": 1, "tokens_in": 9000, "tokens_out": 4500, "eur": eur(redactor, 9000, 4500)},
+        {"id": "write", "nombre": STEP_NAMES["write"], "llamadas": 2, "tokens_in": 8000, "tokens_out": 3000, "eur": eur(redactor, 8000, 3000)},
+        {"id": "review", "nombre": STEP_NAMES["review"], "llamadas": 2, "tokens_in": 8000, "tokens_out": 100, "eur": eur(juez, 8000, 100)},
+    ]
+    out = _finish(pasos, n_queries / conc * 3 / 60.0 + 1.0)
+    out["tope_eur"] = tope
+    return out
+
+
 def total_estimate(store: ProjectStore, pid: str, *, live: bool) -> dict[str, Any]:
     """Coste previsto de lanzar: estudio en vivo (si aplica) + análisis."""
     a = analysis_estimate(store, pid)
     if not live:
         return a
     s = study_estimate(store, pid)
+    if not a["pasos"]:  # sin ejecuciones todavía: el análisis se proyecta desde el número de consultas
+        n = int(s["pasos"][0]["llamadas"]) if s["pasos"] else 0
+        a = projected_analysis_estimate(n)
     return _finish(s["pasos"] + a["pasos"], s["minutos"] + a["minutos"])
+
+
+def project_total_estimate(store: ProjectStore, pid: str) -> dict[str, Any]:
+    """Estimación del lanzamiento completo del proyecto (la misma que valida `POST /run`)."""
+    p = store.require(pid)
+    live = p.get("origen_datos") == "vivo" and not inputs.is_reference(store, pid)
+    return total_estimate(store, pid, live=live)

@@ -248,6 +248,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/estimates/total": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estimación del lanzamiento completo (estudio en vivo + análisis) */
+        get: operations["get_estimates_total"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/estimates/analysis": {
         parameters: {
             query?: never;
@@ -2054,6 +2071,48 @@ export interface operations {
         };
     };
     get_estimates_study: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Correcto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "pasos": [
+                     *         {
+                     *           "id": "judge",
+                     *           "nombre": "Juez",
+                     *           "llamadas": 624,
+                     *           "tokens_in": 900000,
+                     *           "tokens_out": 90000,
+                     *           "eur": 1.1
+                     *         }
+                     *       ],
+                     *       "total_llamadas": 624,
+                     *       "total_eur": 1.1,
+                     *       "minutos": 6.5,
+                     *       "supera_tope": false,
+                     *       "tope_eur": 15
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Estimate"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    get_estimates_total: {
         parameters: {
             query: {
                 project_id: string;

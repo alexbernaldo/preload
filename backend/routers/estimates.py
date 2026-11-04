@@ -29,3 +29,12 @@ def get_estimates_analysis(
 ) -> Any:
     store.require(project_id)
     return estimates.analysis_estimate(store, project_id)
+
+
+@router.get("/estimates/total", response_model=Estimate, summary="Estimación del lanzamiento completo (estudio en vivo + análisis)")
+def get_estimates_total(
+    project_id: str = Query(..., description="ID del proyecto"),
+    store: ProjectStore = Depends(get_store),
+) -> Any:
+    store.require(project_id)
+    return estimates.project_total_estimate(store, project_id)

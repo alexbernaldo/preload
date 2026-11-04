@@ -69,10 +69,10 @@ export default function AsistentePage() {
 
   // Estimación total
   const { data: estimacionTotal } = useQuery({
-    queryKey: ['estimates', projectId, pestanaDatos],
+    queryKey: ['estimates', projectId, pestanaDatos, tamanoEstudio],
     queryFn: async () => {
       if (!projectId) return null
-      const res = await api.GET('/estimates/analysis', {
+      const res = await api.GET('/estimates/total', {
         params: { query: { project_id: projectId } },
       })
       return (res.data as Estimate) ?? null
@@ -199,10 +199,20 @@ export default function AsistentePage() {
     },
   })
 
+  // Guarda el tamaño del estudio en vivo (el servidor lo toma como origen de datos «vivo»)
+  const guardarConfigEstudio = async (tamano: 'rapido' | 'estandar' | 'completo') => {
+    if (!projectId) return
+    await api.PUT('/projects/{id}/study/config', {
+      params: { path: { id: projectId } },
+      body: { tamano, motores: ['ChatGPT', 'Gemini', 'Perplexity', 'Claude'], repeticiones: tamano === 'completo' ? 3 : 2 },
+    })
+  }
+
   // Mutación lanzar (Paso 4)
   const mutLanzar = useMutation({
     mutationFn: async () => {
       if (!projectId) return null
+      if (pestanaDatos === 'vivo') await guardarConfigEstudio(tamanoEstudio)
       // Actualizar revisión
       await api.PATCH('/projects/{id}', {
         params: { path: { id: projectId } },
@@ -552,7 +562,7 @@ export default function AsistentePage() {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setTamanoEstudio(t.id as any)}
+                        onClick={() => { const v = t.id as 'rapido' | 'estandar' | 'completo'; setTamanoEstudio(v); void guardarConfigEstudio(v) }}
                         className={`rounded border p-2 text-left ${tamanoEstudio === t.id ? 'border-[var(--brand-project)] bg-[var(--brand-project)]/5' : 'border-[var(--border)]'}`}
                       >
                         <div className="font-medium">{t.label}</div>
@@ -566,7 +576,7 @@ export default function AsistentePage() {
 
             <div className="flex justify-between pt-2">
               <Button variant="ghost" onClick={() => setPaso(2)}>Atrás</Button>
-              <Button variant="primary" onClick={() => setPaso(4)}>
+              <Button variant="primary" onClick={() => { if (pestanaDatos === 'vivo') void guardarConfigEstudio(tamanoEstudio).then(() => setPaso(4)); else setPaso(4) }}>
                 Continuar al paso 4
               </Button>
             </div>

@@ -3,8 +3,7 @@
 Sustituye a `geo/jobs.py` (que era del flujo Streamlit). Escribe `run/progress.json` de forma atómica para
 sobrevivir a reinicios y `run/job.json` con los contadores acumulados (tiempo, llamadas, coste).
 
-TODO(I1): cuando B integre `Run(run_dir=..., study_dir=...)` desaparece el parche de `engine.engine_paths`;
-cuando C integre `geo.study`, el estudio en vivo (`_run_live_study`) llama a sus funciones reales.
+TODO(I1): cuando B integre `Run(run_dir=..., study_dir=...)` desaparece el parche de `engine.engine_paths`.
 """
 
 from __future__ import annotations
@@ -21,7 +20,7 @@ from geo.llm import get_llm_stats, reset_llm_stats
 from backend.errors import api_error, conflict, locked, not_found, unprocessable
 from backend.services import engine, estimates, inputs, study_files as sf
 from backend.services.events import EventBus
-from backend.services.pipeline import ANALYSIS_STEPS, CHECKPOINTS, CHECKPOINT_TITLES, LIVE_STEPS, STEP_NAMES, STEP_TO_CHECKPOINT, steps_from
+from backend.services.pipeline import ANALYSIS_STEPS, MOTORES, CHECKPOINTS, CHECKPOINT_TITLES, LIVE_STEPS, STEP_NAMES, STEP_TO_CHECKPOINT, steps_from
 from backend.services.store import ProjectStore, atomic_write_json, now_iso, read_json
 
 FINAL_STATES = ("esperando_revision", "completado", "error", "interrumpido")
@@ -215,7 +214,7 @@ class JobRunner:
                 falta = []
                 if (inputs.read_prospect(self.store, pid) is None) if p["tipo"] == "prospecto" else (inputs.read_brief(self.store, pid) is None):
                     falta.append("brief" if p["tipo"] == "cliente" else "datos de la marca")
-                if not inputs.study_ready(self.store, pid):
+                if not inputs.data_ready(self.store, pid):
                     falta.append("datos del estudio")
                 raise unprocessable("faltan_entradas", "Faltan datos para lanzar el análisis: " + ", ".join(falta) + ".", {"faltan": falta})
             if p["estado"] != "listo_para_lanzar":
@@ -299,7 +298,7 @@ class JobRunner:
         try:
             reset_llm_stats()
             if live:
-                self._run_live_study(job)
+                self._run_live_study(job, provider)
             self._run_analysis(job, provider, hooks)
             estado = "esperando_revision" if self._awaiting(pid) is not None else "completado"
         except engine.JobCancelled:
@@ -335,29 +334,63 @@ class JobRunner:
             run.on_progress = hooks.on_progress
             run.run_all(auto_approve=continuo, stop_at_checkpoint=not continuo)
 
-    def _run_live_study(self, job: _Job) -> None:
-        """Estudio en vivo (B2.3 y B2.4).
+    def _run_live_study(self, job: _Job, provider: str) -> None:
+        """Estudio en vivo (B2.3 y B2.4): consultas a los motores y clasificación de las fuentes citadas."""
+        from geo.study import brands as study_brands
+        from geo.study import prompt_bank as study_bank
+        from geo.study import runner as study_runner
+        from geo.study import sources as study_sources
 
-        TODO(I1): `geo.study` es del agente C. Se llama por la firma del contrato cuando exista.
-        """
-        try:
-            from geo.study import runner as study_runner  # type: ignore
-            from geo.study import sources as study_sources  # type: ignore
-        except Exception as exc:
-            raise RuntimeError("El estudio en vivo todavía no está disponible en esta instalación.") from exc
         pid = job.pid
         hooks = _Hooks(self, job)
         study = self.store.study_dir(pid)
+        ficha = inputs.current_ficha(self.store, pid)
+        if ficha is None:
+            raise RuntimeError("Falta la ficha de la marca para lanzar el estudio en vivo.")
+        marcas_csv, banco_csv = sf.study_file(study, "marcas"), sf.study_file(study, "banco_prompts")
+        if not marcas_csv.exists() or not banco_csv.exists():
+            raise RuntimeError("Faltan las marcas o el banco de prompts del estudio: propónlos o súbelos antes de lanzar.")
+        marcas = study_brands.read_marcas_csv(marcas_csv)
+        bank = study_bank.read_banco_csv(banco_csv)
+        cfg = sf.read_config(study)
+        tamano = cfg.get("tamano") if cfg.get("tamano") in ("rapido", "estandar", "completo") else "estandar"
+        base = study_runner.preset(tamano)
+        config = study_runner.StudyConfig(
+            tamano=tamano,
+            motores=[m for m in cfg.get("motores", base.motores) if m in MOTORES] or list(base.motores),
+            repeticiones=max(1, int(cfg.get("repeticiones") or base.repeticiones)),
+        )
+
         for sid in LIVE_STEPS:
             hooks.live_step(sid, "pendiente")
         hooks.live_step("queries", "en_curso")
-        study_runner.run_study(study_dir=study, ficha=inputs.current_ficha(self.store, pid), config=sf.read_config(study),  # type: ignore[attr-defined]
-                               on_progress=lambda h, t: hooks.on_progress("queries", h, t), should_cancel=job.cancel.is_set)
-        hooks.live_step("queries", "hecho")
+        t0 = time.monotonic()
+        try:
+            res = study_runner.run_study(bank, marcas, ficha, config, study, reference=False, provider=provider,
+                                         cancel=job.cancel,
+                                         on_progress=lambda _p, h, t: hooks.on_progress("queries", h, t))
+        except study_runner.StudyCancelled as exc:
+            raise engine.JobCancelled() from exc
+        except engine.JobCancelled:
+            raise
+        except Exception as exc:
+            hooks.live_step("queries", "error", error=_safe_message(exc))
+            raise
+        hooks.live_step("queries", "hecho", duracion_s=round(time.monotonic() - t0, 1),
+                        llamadas=res.llamadas_reales, coste_eur=0.0 if job.mock else res.coste_eur)
+
         hooks.before_step("sources")
         hooks.live_step("sources", "en_curso")
-        study_sources.classify_sources(study_dir=study)  # type: ignore[attr-defined]
-        hooks.live_step("sources", "hecho")
+        t0 = time.monotonic()
+        try:
+            src = study_sources.classify_sources(study, marcas, reference=False, ficha_marca=ficha.marca, provider=provider,
+                                                 on_progress=lambda _p, h, t: hooks.on_progress("sources", h, t))
+        except engine.JobCancelled:
+            raise
+        except Exception as exc:
+            hooks.live_step("sources", "error", error=_safe_message(exc))
+            raise
+        hooks.live_step("sources", "hecho", duracion_s=round(time.monotonic() - t0, 1), llamadas=src.clasificados_llm)
 
     def _finish(self, job: _Job, estado: str, error: str | None) -> None:
         pid = job.pid
@@ -460,8 +493,8 @@ class _Hooks:
         self.r.bus.publish(self.job.pid, "step", {"paso": step, "estado": "en_curso"})
         self.r._persist_progress(self.job.pid)
 
-    def live_step(self, step: str, estado: str) -> None:
-        self.job.live.setdefault(step, {})["estado"] = estado
+    def live_step(self, step: str, estado: str, **info: Any) -> None:
+        self.job.live.setdefault(step, {}).update({"estado": estado, **info})
         if estado == "en_curso":
             self.job.current_step = step
         self.r.bus.publish(self.job.pid, "step", {"paso": step, "estado": estado})
