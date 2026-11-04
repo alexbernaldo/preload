@@ -241,8 +241,11 @@ def judge_llm(
                 if on_progress is not None:
                     try:
                         on_progress(hechos, total)
-                    except Exception:
-                        pass
+                    except Exception as exc:  # p. ej. cancelación: se detiene el juez; lo ya evaluado queda en la caché
+                        first_config_error = exc
+                        for f in future_map:
+                            f.cancel()
+                        break
             if first_config_error is not None:
                 # record partial
                 global JUDGE_LAST_RUN

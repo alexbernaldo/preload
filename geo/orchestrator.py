@@ -65,6 +65,10 @@ def _hash_obj(obj: Any) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
+class RunCancelled(Exception):
+    """El usuario pidió parar: el paso en curso se interrumpe sin marcarse como error ni degradarse."""
+
+
 class Run:
     """Gestiona una ejecución del pipeline GEO con estado persistente en `runs/<run_id>/`."""
 
@@ -306,6 +310,8 @@ class Run:
 
         try:
             fn()
+        except RunCancelled:
+            raise  # la cancelación no es un fallo del paso: ni respaldo ni estado «error»
         except Exception as exc:
             # El respaldo (reglas / mock) solo existe con el proveedor mock: con un proveedor real un fallo
             # deja el paso en error, visible y reintentable, en lugar de marcarlo como hecho.

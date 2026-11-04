@@ -299,3 +299,98 @@ def test_progress_es_coherente_cuando_el_trabajo_acaba_durante_la_lectura(tmp_pa
     sigue.set()
     lector.join()
     assert estados == ["en_ejecucion"] or estados == ["completado"], estados
+
+
+# ------------------------------------------------------------------ cancelación del juez
+
+
+def _juez_con_n_ejecuciones(n: int):
+    import pandas as pd
+
+    from geo.schemas import Marca
+
+    marcas = [Marca(nombre="Marca A", nivel="foco", rol="MARCA DEL BRIEF", dominio="a.example", alias=[], es_marca_brief=True)]
+    ejec = pd.DataFrame([{"ejecucion_id": f"EJ-{i:04d}", "respuesta": f"1. Marca A es una opción {i}.", "fuentes": []} for i in range(1, n + 1)])
+    det = pd.DataFrame([{"ejecucion_id": f"EJ-{i:04d}", "marca": "Marca A", "aparece": 1, "posicion": 1, "peso_posicion": 3,
+                         "fragmento": f"Marca A es una opción {i}."} for i in range(1, n + 1)])
+    return det, ejec, marcas
+
+
+def test_cancelar_el_juez_lo_detiene_y_conserva_lo_ya_evaluado(tmp_path, monkeypatch):
+    import geo.judge_llm as jl
+    import geo.llm as llm
+    from geo.orchestrator import RunCancelled
+
+    monkeypatch.setenv("LLM_PROVIDER", "mock")
+    monkeypatch.setattr(llm, "CACHE_DIR", tmp_path / "cache")
+    llm.reset_llm_stats()
+    real = jl.complete_json
+
+    def lento(**kw):
+        time.sleep(0.05)
+        return real(**kw)
+
+    monkeypatch.setattr(jl, "complete_json", lento)
+    det, ejec, marcas = _juez_con_n_ejecuciones(40)
+
+    def al_primero(hechos, total):
+        if hechos >= 2:
+            raise RunCancelled()
+
+    with pytest.raises(RunCancelled):
+        jl.judge_llm(det, ejec, marcas, {}, provider="mock", on_progress=al_primero)
+    evaluadas = llm.get_llm_stats()["calls"]
+    assert 2 <= evaluadas < 40  # paró mucho antes de acabar
+    assert len(list((tmp_path / "cache").glob("*.json"))) == evaluadas  # cada veredicto ya pagado quedó guardado
+
+    # al reanudar solo se evalúa lo que faltaba
+    llm.reset_llm_stats()
+    monkeypatch.setattr(jl, "complete_json", real)
+    df = jl.judge_llm(det, ejec, marcas, {}, provider="mock")
+    stats = llm.get_llm_stats()
+    assert len(df) == 40 and stats["cache_hits"] == evaluadas and stats["calls"] == 40 - evaluadas
+
+
+def test_la_cancelacion_no_es_un_error_del_paso_ni_activa_el_respaldo(tmp_path):
+    from geo.orchestrator import Run, RunCancelled
+
+    for proveedor in ("mock", "openrouter"):
+        run = Run(modo="cliente", provider=proveedor, run_id="c_" + proveedor, runs_root=tmp_path)
+        usado: list[str] = []
+
+        def paso():
+            raise RunCancelled()
+
+        with pytest.raises(RunCancelled):
+            run._run_tracked_step("judge", run.run_dir / "x.parquet", "v", "h", paso, fallback_fn=lambda: usado.append("respaldo"))
+        assert usado == [] and run.state["steps"].get("judge") != "error"
+
+
+def test_cancelar_desde_la_api_durante_el_analisis(client, fake_openrouter, monkeypatch):
+    """Cancelación de extremo a extremo: el trabajo queda «interrumpido» y se puede reanudar."""
+    pid = _preparar(client, revision="continuo")
+    monkeypatch.setenv("FAKE_OR_DELAY_MS", "150")  # consultas lentas para poder cancelar a mitad
+    assert client.post(f"/api/projects/{pid}/run", json={"confirmo_coste": True}).status_code == 202
+    time.sleep(1.0)
+    assert client.post(f"/api/projects/{pid}/run/cancel").status_code == 200
+    prog = wait_done(client, pid)
+    assert prog["estado"] == "interrumpido"
+    assert client.get(f"/api/projects/{pid}").json()["estado"] == "interrumpido"
+    monkeypatch.delenv("FAKE_OR_DELAY_MS")
+    assert client.post(f"/api/projects/{pid}/run/resume", json={"confirmo_coste": True}).status_code == 202
+    assert wait_done(client, pid)["estado"] == "completado"
+
+
+def test_sin_catalogo_no_se_pueden_validar_los_modelos_pero_no_se_bloquea(client, fake_openrouter, monkeypatch):
+    import geo.openrouter as orc
+
+    pid = _preparar(client)
+
+    def sin_catalogo(*_a, **_k):
+        raise requests.ConnectionError("sin red")
+
+    monkeypatch.setattr(orc, "list_models", sin_catalogo)
+    monkeypatch.setitem(orc._models_cache, "data", None)
+    assert client.get("/api/settings").json()["modelos_inexistentes"] is None  # la interfaz avisa de que no se validaron
+    assert client.post(f"/api/projects/{pid}/run", json={"confirmo_coste": True}).status_code == 202
+    assert wait_done(client, pid)["estado"] == "esperando_revision"

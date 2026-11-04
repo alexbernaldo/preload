@@ -196,7 +196,9 @@ class JobRunner:
                 raise unprocessable("sin_clave", "Falta la clave de OpenRouter. Configúrala en Ajustes antes de lanzar el análisis.")
             if provider not in ("openrouter", "mock"):
                 raise unprocessable("proveedor_no_valido", "El proveedor de IA configurado no es válido (usa openrouter).")
-            live = p.get("origen_datos") == "vivo" and not ref and kind == "run"
+            # Al reanudar un estudio en vivo que no llegó a terminar se retoma desde la caché de respuestas (sin repetir pagos).
+            falta_estudio = not sf.study_file(self.store.study_dir(pid), "ejecuciones").exists()
+            live = p.get("origen_datos") == "vivo" and not ref and (kind == "run" or (kind == "resume" and falta_estudio))
             if provider == "openrouter":
                 faltan = models_check.missing_models(models_check.JUEZ_ROLES + (models_check.ESTUDIO_ROLES if live else ()))
                 if faltan:

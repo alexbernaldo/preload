@@ -4,6 +4,7 @@ import { Button, Input, PageHeader, Panel } from '@/components'
 import { api } from '@/api/client'
 import { formatEur } from '@/lib/format'
 import type { components } from '@/api/schema'
+import { ModelValidationNotice } from './ModelValidationNotice'
 
 type SettingsTest = components['schemas']['SettingsTest']
 
@@ -217,6 +218,10 @@ export default function AjustesPage() {
               placeholder="google/gemini-2.5-flash"
               className="text-xs"
             />
+          </div>
+
+          <div className="sm:col-span-2">
+            <ModelValidationNotice inexistentes={settings?.modelos_inexistentes} />
           </div>
 
           <div className="sm:col-span-2 pt-2 border-t border-[var(--border)]">

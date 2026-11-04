@@ -22,7 +22,7 @@ from backend.services import study_files as sf
 ENGINE_LOCK = threading.RLock()
 
 
-class JobCancelled(Exception):
+class JobCancelled(orch.RunCancelled):
     """El consultor canceló el trabajo; se detiene entre pasos."""
 
 

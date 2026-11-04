@@ -5,6 +5,7 @@ import { Button, Input, PageHeader, Panel, Textarea } from '@/components'
 import { api } from '@/api/client'
 import { formatEur } from '@/lib/format'
 import type { components } from '@/api/schema'
+import { ModelValidationNotice } from '@/features/settings/ModelValidationNotice'
 
 type FichaPreview = components['schemas']['FichaPreview']
 type StudySummary = components['schemas']['StudySummary']
@@ -613,6 +614,8 @@ export default function AsistentePage() {
                 </button>
               </div>
             </div>
+
+            <ModelValidationNotice inexistentes={settings?.modelos_inexistentes} />
 
             <div className="rounded border bg-[var(--surface-2)] p-4 text-xs grid gap-2">
               <h4 className="font-semibold text-sm">Resumen de coste estimado</h4>
