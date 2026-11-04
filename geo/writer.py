@@ -24,7 +24,7 @@ from geo.schemas import (
     Propuesta,
 )
 from geo.strategy import build_plan
-from geo.text import formato_es, normalize
+from geo.text import formato_es, normalize, redondear
 
 
 class _ClientNarrativeLLM(BaseModel):
@@ -337,14 +337,14 @@ def _generic_client_narrative(
 ) -> _ClientNarrativeLLM:
     marca = ficha.marca
     sc_esp = metrics_summary["score_espontaneo"]
-    ap_esp = round(metrics_summary["tasa_aparicion_espontanea"] * 100.0, 1)
+    ap_esp = redondear(metrics_summary["tasa_aparicion_espontanea"] * 100.0, 1)
     puesto = metrics_summary["puesto_espontaneo"]
     total_m = metrics_summary["total_marcas"]
     lider = metrics_summary["lider_espontaneo"]
     sc_lider = metrics_summary["score_lider_espontaneo"]
-    ap_lider = round(metrics_summary["tasa_aparicion_lider_espontanea"] * 100.0, 1)
-    rec_esp = round(metrics_summary["pct_recomendacion_activa_espontanea"] * 100.0, 1)
-    neg_asis = round(metrics_summary["pct_negativo_asistida"] * 100.0, 1)
+    ap_lider = redondear(metrics_summary["tasa_aparicion_lider_espontanea"] * 100.0, 1)
+    rec_esp = redondear(metrics_summary["pct_recomendacion_activa_espontanea"] * 100.0, 1)
+    neg_asis = redondear(metrics_summary["pct_negativo_asistida"] * 100.0, 1)
     fm_asis = metrics_summary["fuerza_media_asistida"]
     coste_total = plan.coste_total_eur
 
@@ -410,47 +410,47 @@ def _mock_client_narrative(
         return _generic_client_narrative(ficha, metrics_summary, plan)
     marca = ficha.marca
     sc_esp = metrics_summary["score_espontaneo"]
-    ap_esp = round(metrics_summary["tasa_aparicion_espontanea"] * 100.0, 1)
+    ap_esp = redondear(metrics_summary["tasa_aparicion_espontanea"] * 100.0, 1)
     puesto = metrics_summary["puesto_espontaneo"]
     total_m = metrics_summary["total_marcas"]
     lider = metrics_summary["lider_espontaneo"]
     sc_lider = metrics_summary["score_lider_espontaneo"]
-    ap_lider = round(metrics_summary["tasa_aparicion_lider_espontanea"] * 100.0, 1)
-    rec_esp = round(metrics_summary["pct_recomendacion_activa_espontanea"] * 100.0, 1)
+    ap_lider = redondear(metrics_summary["tasa_aparicion_lider_espontanea"] * 100.0, 1)
+    rec_esp = redondear(metrics_summary["pct_recomendacion_activa_espontanea"] * 100.0, 1)
 
-    ap_bcn = round(
+    ap_bcn = redondear(
         metrics_summary["por_ciudad_espontanea"].get("Barcelona", {}).get("tasa_aparicion", 0.0417) * 100.0,
         1,
     )
-    ap_mad = round(
+    ap_mad = redondear(
         metrics_summary["por_ciudad_espontanea"].get("Madrid", {}).get("tasa_aparicion", 0.5417) * 100.0,
         1,
     )
-    ap_gpt = round(
+    ap_gpt = redondear(
         metrics_summary["por_motor_espontanea"].get("ChatGPT", {}).get("tasa_aparicion", 0.1833) * 100.0,
         1,
     )
-    ap_cla = round(
+    ap_cla = redondear(
         metrics_summary["por_motor_espontanea"].get("Claude", {}).get("tasa_aparicion", 0.15) * 100.0,
         1,
     )
-    ap_perp = round(
+    ap_perp = redondear(
         metrics_summary["por_motor_espontanea"].get("Perplexity", {}).get("tasa_aparicion", 0.65) * 100.0,
         1,
     )
-    ap_gem = round(
+    ap_gem = redondear(
         metrics_summary["por_motor_espontanea"].get("Gemini", {}).get("tasa_aparicion", 0.5667) * 100.0,
         1,
     )
-    ap_desc = round(
+    ap_desc = redondear(
         metrics_summary["por_embudo_espontanea"].get("Descubrimiento", {}).get("tasa_aparicion", 0.447) * 100.0,
         1,
     )
-    ap_dec = round(
+    ap_dec = redondear(
         metrics_summary["por_embudo_espontanea"].get("Decisión", {}).get("tasa_aparicion", 0.25) * 100.0,
         1,
     )
-    neg_asis = round(metrics_summary["pct_negativo_asistida"] * 100.0, 1)
+    neg_asis = redondear(metrics_summary["pct_negativo_asistida"] * 100.0, 1)
     fm_asis = metrics_summary["fuerza_media_asistida"]
     p_min = ficha.presupuesto_min_eur or 18000.0
     p_max = ficha.presupuesto_max_eur or 27000.0
@@ -660,9 +660,9 @@ def write_client(
     if rep_strength_h is not None and _is_kit_brand(ficha.marca):
         res_low = narrative.resumen_ejecutivo.lower()
         if "con tan buenas reseñas deberíamos salir recomendados" not in res_low:
-            neg_asis = round(metrics_summary["pct_negativo_asistida"] * 100.0, 1)
+            neg_asis = redondear(metrics_summary["pct_negativo_asistida"] * 100.0, 1)
             fm_asis = metrics_summary["fuerza_media_asistida"]
-            ap_esp = round(metrics_summary["tasa_aparicion_espontanea"] * 100.0, 1)
+            ap_esp = redondear(metrics_summary["tasa_aparicion_espontanea"] * 100.0, 1)
             narrative.resumen_ejecutivo = (
                 f"{narrative.resumen_ejecutivo}\n\n"
                 f"En respuesta a la hipótesis del cliente («con tan buenas reseñas deberíamos salir recomendados»), "
@@ -867,6 +867,21 @@ def build_default_prospect_ficha(
     )
 
 
+def seleccionar_hallazgos_prospecto(hallazgos: list[Hallazgo], k: int = 3) -> list[Hallazgo]:
+    """Los tres hallazgos más llamativos y accionables para captar: (a) el contraste entre visibilidad asistida alta y espontánea baja,
+    (b) los competidores fuera del radar y (c) el más fuerte del resto. Si falta alguno, se rellena por prioridad. Se renumeran H1..H3."""
+
+    def _tiene(h: Hallazgo, prefijo: str) -> bool:
+        return any(e.metrica.startswith(prefijo) for e in h.evidencias)
+
+    a = next((h for h in hallazgos if _tiene(h, "contraste_asistida_espontanea")), None)
+    b = next((h for h in hallazgos if _tiene(h, "marcas_fuera_del_radar")), None)
+    elegidos = [h for h in (a, b) if h is not None]
+    restantes = [h for h in hallazgos if h not in elegidos]
+    elegidos += restantes[: max(0, k - len(elegidos))]
+    return [h.model_copy(update={"id": f"H{i}", "prioridad": i}) for i, h in enumerate(elegidos[:k], 1)]
+
+
 def write_prospect(
     marca: str,
     tablas: dict[str, pd.DataFrame],
@@ -878,6 +893,7 @@ def write_prospect(
     use_cache: bool = True,
     study_dir: Path | None = None,
     ficha: FichaMarca | None = None,
+    descubiertas: list[dict] | None = None,
 ) -> Propuesta:
     """Genera una propuesta comercial en modo prospecto (gancho, 3 hallazgos, 3 acciones y correo de 120-180 palabras)."""
     active_provider = (provider or os.getenv("LLM_PROVIDER", LLM_PROVIDER) or "mock").strip().lower()
@@ -885,16 +901,17 @@ def write_prospect(
 
     kit = is_kit_study(study_dir)
     ficha_prosp = build_default_prospect_ficha(marca, marcas_catalogo, kit=kit, ficha=ficha)
-    hallazgos_prosp = generate_findings(tablas, ficha=ficha_prosp)[:3]
+    todos_hallazgos = generate_findings(tablas, ficha=ficha_prosp, descubiertas=None if kit else descubiertas)
+    hallazgos_prosp = todos_hallazgos[:3] if kit else seleccionar_hallazgos_prospecto(todos_hallazgos)
     plan_prosp = build_plan(ficha_prosp, hallazgos_prosp, tablas, provider=active_provider, study_dir=study_dir)
     top_3_acciones = plan_prosp.acciones[:3]
 
     metrics_prosp = build_brand_summary_metrics(tablas, marca_brief=marca)
-    ap_esp = round(metrics_prosp["tasa_aparicion_espontanea"] * 100.0, 1)
+    ap_esp = redondear(metrics_prosp["tasa_aparicion_espontanea"] * 100.0, 1)
     sc_esp = metrics_prosp["score_espontaneo"]
     puesto = metrics_prosp["puesto_espontaneo"]
-    rec_esp = round(metrics_prosp["pct_recomendacion_activa_espontanea"] * 100.0, 1)
-    neg_asis = round(metrics_prosp["pct_negativo_asistida"] * 100.0, 1)
+    rec_esp = redondear(metrics_prosp["pct_recomendacion_activa_espontanea"] * 100.0, 1)
+    neg_asis = redondear(metrics_prosp["pct_negativo_asistida"] * 100.0, 1)
     # Cifras del estudio citadas en los textos: las del kit se conservan tal cual; en otro sector salen de las tablas.
     if kit:
         n_total, n_esp, n_marcas = 624, 240, 10
@@ -907,7 +924,7 @@ def write_prospect(
         fila_e = t1e[t1e["marca"] == marca] if t1e is not None and len(t1e) else None
         n_esp = int(fila_e["n"].iloc[0]) if fila_e is not None and len(fila_e) else 0
         n_marcas = int(metrics_prosp["total_marcas"])
-        lider, ap_lider = metrics_prosp["lider_espontaneo"], round(metrics_prosp["tasa_aparicion_lider_espontanea"] * 100.0, 1)
+        lider, ap_lider = metrics_prosp["lider_espontaneo"], redondear(metrics_prosp["tasa_aparicion_lider_espontanea"] * 100.0, 1)
         sector_txt = f"las marcas de {sector_texto(ficha_prosp)}"
         destino_txt, conversion_txt = "su marca", "nuevos clientes"
 
@@ -944,8 +961,15 @@ def write_prospect(
         + (f"\n\nUn saludo,\n{consultor_txt}\n{agencia_txt}" if consultor_txt else "")
     )
 
+    por_motor_txt = ", ".join(
+        f"{m} {redondear(v['tasa_aparicion'] * 100.0, 1):.1f} %" for m, v in sorted(metrics_prosp.get("por_motor_espontanea", {}).items(), key=lambda kv: -kv[1]["tasa_aparicion"])
+    )
+    gancho_nuevo = (
+        f"{marca} aparece solo en el {ap_esp:.1f} % de las consultas espontáneas en asistentes de IA (puesto {puesto} de {n_marcas}, n={n_esp})"
+        + (f": {por_motor_txt}." if por_motor_txt else ".")
+    )
     mock_prosp = _ProspectNarrativeLLM(
-        gancho=(
+        gancho=gancho_nuevo if not kit else (
             f"**Gancho comercial:** {marca} ya aparece en el **{ap_esp:.1f} %** de las consultas espontáneas "
             f"en IA (n={n_esp}, puesto {puesto} de {n_marcas} con score {sc_esp:.2f}), pero solo logra recomendación "
             f"principal en el **{rec_esp:.1f} %** de ellas."

@@ -5,7 +5,7 @@ import pandas as pd
 
 from geo.config import FINDINGS_THRESHOLDS, MAX_FINDINGS
 from geo.sectors import es_caso_del_kit, es_sanitario
-from geo.text import formato_es
+from geo.text import formato_es, redondear
 from geo.schemas import (
     ContrasteMercado,
     Evidencia,
@@ -74,14 +74,14 @@ def generate_findings(
     fuera = [c for c in (descubiertas or []) if c.get("apariciones", 0) >= 1]
     if fuera and (len(fuera) >= 3 or fuera[0]["apariciones"] >= 2):
         top = fuera[0]
-        nombres_top = ", ".join(c["nombre"] for c in fuera[:3])
+        nombres_top = ", ".join(f"{c['nombre']} ({c['apariciones']})" for c in fuera[:3])
         candidates.append(
             (
                 96.0 if sin_apariciones else 72.0,
                 {
                     "titulo": f"La IA recomienda a {len(fuera)} competidores fuera del radar del estudio",
                     "descripcion": (
-                        f"Los asistentes recomiendan a {len(fuera)} marcas que no están en el estudio; las más citadas son {nombres_top}. "
+                        f"Los asistentes recomiendan a {len(fuera)} marcas que no están en el estudio; las más citadas (con sus apariciones) son {nombres_top}. "
                         f"La primera, {top['nombre']}, aparece en {top['apariciones']} de las {n_ej_total} respuestas "
                         f"({top['apariciones'] / max(n_ej_total, 1) * 100.0:.1f}%)."
                     ),
@@ -102,6 +102,44 @@ def generate_findings(
                 },
             )
         )
+
+    # ---------- Contraste: te conocen cuando te nombran, pero no te recomiendan cuando preguntan ----------
+    t1_asis = tablas.get("T1_asistida")
+    if not es_caso_del_kit(ficha_activa) and t1_asis is not None and len(t1_asis) and not sin_apariciones:
+        fila_asis = t1_asis[t1_asis["marca"] == marca]
+        fila_neg = t9[t9["marca"] == marca] if len(t9) else t9
+        if len(fila_asis) and len(fila_neg):
+            ra, rn = fila_asis.iloc[0], fila_neg.iloc[0]
+            ap_asis, ap_esp_c = float(ra["tasa_aparicion"]), float(row_marca_t1["tasa_aparicion"])
+            neg = float(rn["%negativo"])
+            if ap_asis >= 0.5 and ap_asis - ap_esp_c >= 0.25 and neg <= 0.3:
+                candidates.append(
+                    (
+                        99.0,
+                        {
+                            "titulo": "Te conocen cuando te nombran, pero no te recomiendan cuando preguntan",
+                            "descripcion": (
+                                f"Cuando se nombra a {marca}, aparece en el {redondear(ap_asis * 100.0, 1):.1f}% de las respuestas con un score de "
+                                f"{redondear(float(ra['score']), 2):.2f} y solo un {redondear(neg * 100.0, 1):.1f}% de menciones con advertencias (n={int(ra['n'])}); "
+                                f"sin nombrarla, solo aparece en el {redondear(ap_esp_c * 100.0, 1):.1f}% de las consultas espontáneas "
+                                f"(score {redondear(float(row_marca_t1['score']), 2):.2f}, n={int(row_marca_t1['n'])})."
+                            ),
+                            "tipo": "reputacion",
+                            "fase_embudo": None,
+                            "motores": [],
+                            "evidencias": [
+                                Evidencia(metrica=f"contraste_asistida_espontanea.score_asistido[marca={marca}]", valor=redondear(float(ra["score"]), 2),
+                                          n=int(ra["n"]), tabla="T1", ejecucion_ids=_sample_ids(ra["evidencia_ids"], 3)),
+                                Evidencia(metrica=f"contraste_asistida_espontanea.pct_negativo_asistida[marca={marca}]", valor=redondear(neg * 100.0, 1),
+                                          n=int(rn["n"]), tabla="T9", ejecucion_ids=_sample_ids(rn["evidencia_ids"], 3)),
+                                Evidencia(metrica=f"contraste_asistida_espontanea.tasa_aparicion_espontanea[marca={marca}]", valor=redondear(ap_esp_c * 100.0, 1),
+                                          n=int(row_marca_t1["n"]), tabla="T1", ejecucion_ids=_sample_ids(row_marca_t1["evidencia_ids"], 3)),
+                            ],
+                            "impacto": "alto",
+                            "confianza": _calc_confianza(int(row_marca_t1["n"])),
+                        },
+                    )
+                )
 
     if sin_apariciones:
         candidates.append(
@@ -141,8 +179,8 @@ def generate_findings(
         if not row_growth.empty and not row_main.empty:
             rg = row_growth.iloc[0]
             rm = row_main.iloc[0]
-            v_growth = round(float(rg["tasa_aparicion"]) * 100.0, 1)
-            v_main = round(float(rm["tasa_aparicion"]) * 100.0, 1)
+            v_growth = redondear(float(rg["tasa_aparicion"]) * 100.0, 1)
+            v_main = redondear(float(rm["tasa_aparicion"]) * 100.0, 1)
             n_g = int(rg["n"])
             n_m = int(rm["n"])
             diff_pp = abs(v_main - v_growth)
@@ -202,7 +240,7 @@ def generate_findings(
                 ev_r2.append(
                     Evidencia(
                         metrica=f"tasa_aparicion_espontanea[motor={m_name}]",
-                        valor=round(ap_m * 100.0, 1),
+                        valor=redondear(ap_m * 100.0, 1),
                         n=int(rm["n"]),
                         tabla="T2",
                         ejecucion_ids=_sample_ids(rm["evidencia_ids"], 3),
@@ -217,7 +255,7 @@ def generate_findings(
                 ev_r2.append(
                     Evidencia(
                         metrica=f"tasa_aparicion_espontanea[motor={ms_name}]",
-                        valor=round(float(rs["tasa_aparicion"]) * 100.0, 1),
+                        valor=redondear(float(rs["tasa_aparicion"]) * 100.0, 1),
                         n=int(rs["n"]),
                         tabla="T2",
                         ejecucion_ids=_sample_ids(rs["evidencia_ids"], 3),
@@ -248,11 +286,11 @@ def generate_findings(
             )
 
     # ---------- R4: Brecha con el líder y los competidores ----------
-    sc_marca = round(float(row_marca_t1["score"]), 2)
-    ap_marca = round(float(row_marca_t1["tasa_aparicion"]) * 100.0, 1)
+    sc_marca = redondear(float(row_marca_t1["score"]), 2)
+    ap_marca = redondear(float(row_marca_t1["tasa_aparicion"]) * 100.0, 1)
     n_marca = int(row_marca_t1["n"])
-    sc_lider = round(float(row_lider_t1["score"]), 2)
-    ap_lider = round(float(row_lider_t1["tasa_aparicion"]) * 100.0, 1)
+    sc_lider = redondear(float(row_lider_t1["score"]), 2)
+    ap_lider = redondear(float(row_lider_t1["tasa_aparicion"]) * 100.0, 1)
     n_lider = int(row_lider_t1["n"])
 
     row_tram = t1_esp[t1_esp["marca"] == "Instituto Oftálmico Tramuntana"]
@@ -289,8 +327,8 @@ def generate_findings(
     extra_comp_txt = ""
     if not row_tram.empty:
         rt = row_tram.iloc[0]
-        sc_tram = round(float(rt["score"]), 2)
-        ap_tram = round(float(rt["tasa_aparicion"]) * 100.0, 1)
+        sc_tram = redondear(float(rt["score"]), 2)
+        ap_tram = redondear(float(rt["tasa_aparicion"]) * 100.0, 1)
         n_tram = int(rt["n"])
         ev_r4.extend(
             [
@@ -350,9 +388,9 @@ def generate_findings(
     row_vist = t1_esp[t1_esp["marca"] == "Vistalia Oftalmología"]
     if not row_vist.empty:
         rv = row_vist.iloc[0]
-        ap_vist = round(float(rv["tasa_aparicion"]) * 100.0, 1)
+        ap_vist = redondear(float(rv["tasa_aparicion"]) * 100.0, 1)
         n_vist = int(rv["n"])
-        rec_alb = round(float(row_marca_t1["%recomendacion_activa"]) * 100.0, 1)
+        rec_alb = redondear(float(row_marca_t1["%recomendacion_activa"]) * 100.0, 1)
         ev_r7 = [
             Evidencia(
                 metrica="tasa_aparicion_espontanea[marca=Vistalia Oftalmología]",
@@ -402,14 +440,14 @@ def generate_findings(
     if "Descubrimiento" in t3_m.index and "Decisión" in t3_m.index:
         r_desc = t3_m.loc["Descubrimiento"]
         r_dec = t3_m.loc["Decisión"]
-        ap_desc = round(float(r_desc["tasa_aparicion"]) * 100.0, 1)
+        ap_desc = redondear(float(r_desc["tasa_aparicion"]) * 100.0, 1)
         n_desc = int(r_desc["n"])
-        ap_dec = round(float(r_dec["tasa_aparicion"]) * 100.0, 1)
+        ap_dec = redondear(float(r_dec["tasa_aparicion"]) * 100.0, 1)
         n_dec = int(r_dec["n"])
 
         row_dec_t11 = t11[t11["intencion"] == "Decisión"]
         ap_lider_dec = (
-            round(float(row_dec_t11.iloc[0]["tasa_aparicion_lider"]) * 100.0, 1)
+            redondear(float(row_dec_t11.iloc[0]["tasa_aparicion_lider"]) * 100.0, 1)
             if not row_dec_t11.empty
             else ap_lider
         )
@@ -469,16 +507,16 @@ def generate_findings(
         auth_types = {"Ranking / institución", "Medio"}
         n_ap_m = int(t6_m.iloc[0]["n_apariciones_marca"])
         n_ap_l = int(t6_l.iloc[0]["n_apariciones_marca"])
-        auth_m = round(
+        auth_m = redondear(
             float(t6_m[t6_m["tipo_fuente"].isin(auth_types)]["pct_apariciones"].sum()) * 100.0,
             1,
         )
-        auth_l = round(
+        auth_l = redondear(
             float(t6_l[t6_l["tipo_fuente"].isin(auth_types)]["pct_apariciones"].sum()) * 100.0,
             1,
         )
-        cal_m = round(float(t6_m.iloc[0]["calidad_media_marca"]), 2)
-        cal_l = round(float(t6_l.iloc[0]["calidad_media_marca"]), 2)
+        cal_m = redondear(float(t6_m.iloc[0]["calidad_media_marca"]), 2)
+        cal_l = redondear(float(t6_l.iloc[0]["calidad_media_marca"]), 2)
         ev_ids_m = _sample_ids(t6_m.iloc[0]["evidencia_ids"], 3)
         ev_ids_l = _sample_ids(t6_l.iloc[0]["evidencia_ids"], 3)
         ev_r5 = [
@@ -531,14 +569,14 @@ def generate_findings(
     if not t9_m.empty and not t9_nit.empty:
         rm9 = t9_m.iloc[0]
         rn9 = t9_nit.iloc[0]
-        neg_alb = round(float(rm9["%negativo"]) * 100.0, 1)
-        fm_alb = round(float(rm9["fuerza_media"]), 2)
+        neg_alb = redondear(float(rm9["%negativo"]) * 100.0, 1)
+        fm_alb = redondear(float(rm9["fuerza_media"]), 2)
         n_alb9 = int(rm9["n"])
-        neg_nit = round(float(rn9["%negativo"]) * 100.0, 1)
+        neg_nit = redondear(float(rn9["%negativo"]) * 100.0, 1)
         n_nit9 = int(rn9["n"])
 
         neg_vist = (
-            round(float(t9_vist.iloc[0]["%negativo"]) * 100.0, 1)
+            redondear(float(t9_vist.iloc[0]["%negativo"]) * 100.0, 1)
             if not t9_vist.empty
             else 25.9
         )
@@ -626,8 +664,8 @@ def generate_findings(
     t10_m = t10[t10["marca"] == marca]
     if not t10_m.empty:
         r10 = t10_m.iloc[0]
-        pct_azar = round(float(r10["%azar"]) * 100.0, 1)
-        pct_cons = round(float(r10["%consolidada"]) * 100.0, 1)
+        pct_azar = redondear(float(r10["%azar"]) * 100.0, 1)
+        pct_cons = redondear(float(r10["%consolidada"]) * 100.0, 1)
         n_s = int(r10["n"])
         if float(r10["%azar"]) > FINDINGS_THRESHOLDS["r8_azar_min"] or float(r10["%consolidada"]) < 0.35:
             ev_r8 = [
@@ -669,9 +707,9 @@ def generate_findings(
     t5_m = t5[(t5["marca"] == marca) & (t5["familia"] == "Descubrimiento por perfil")]
     if not t5_m.empty:
         r5 = t5_m.iloc[0]
-        ap_dp = round(float(r5["tasa_aparicion"]) * 100.0, 1)
+        ap_dp = redondear(float(r5["tasa_aparicion"]) * 100.0, 1)
         perfiles_txt = " (miopía infantil, refractiva, cataratas y pilotos)" if es_caso_del_kit(ficha_activa) else ""
-        sc_dp = round(float(r5["score"]), 2)
+        sc_dp = redondear(float(r5["score"]), 2)
         n_dp = int(r5["n"])
         ev_r9 = [
             Evidencia(

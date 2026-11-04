@@ -157,10 +157,14 @@ def _add_number_variants(allowed: set[float], val: float) -> None:
     """Añade al conjunto permitido un valor numérico, sus redondeos a 1 y 2 decimales (y entero si está a <=0.28) y conversión 0..1 <-> %."""
     if math.isnan(val) or math.isinf(val):
         return
+    from geo.text import redondear
+
     for candidate in (val, val * 100.0 if 0.0 <= abs(val) <= 1.0 else val):
         allowed.add(round(candidate, 4))
         allowed.add(round(candidate, 2))
         allowed.add(round(candidate, 1))
+        allowed.add(redondear(candidate, 2))  # «mitad hacia arriba»: 21,25 se acepta tanto como 21,2 (redondeo antiguo) y 21,3
+        allowed.add(redondear(candidate, 1))
         if abs(candidate - round(candidate, 0)) <= 0.28:
             allowed.add(round(candidate, 0))
     if abs(val) >= 1000 and abs(val) < 1e7:  # importes con coma de miles ("20,300 €") leídos como decimales

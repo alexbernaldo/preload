@@ -13,7 +13,7 @@ from geo.schemas import (
     MarcaMercado,
 )
 from geo.sectors import es_caso_del_kit
-from geo.text import formato_es, normalize
+from geo.text import formato_es, normalize, redondear
 
 RolMercado = Literal[
     "marca_brief", "lider", "competidor_directo", "referencia", "contexto"
@@ -153,7 +153,7 @@ def build_market(
                 rol=rol,
                 declarada_en_brief=declarada,
                 detectada_en_datos=detectada,
-                tasa_aparicion_espontanea=round(tasa_ap, 4),
+                tasa_aparicion_espontanea=redondear(tasa_ap, 4),
                 nota=formato_es(nota),
             )
         )

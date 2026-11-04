@@ -17,6 +17,7 @@ from geo.detection import detect
 from geo.export import export_docx, export_md
 from geo.discovery import descubrir_filtrado
 from geo.sectors import sector_granular
+from geo.text import redondeo_historico
 from geo.findings import generate_findings
 from geo.intake import load_brief
 from geo.judge import judge_ensemble
@@ -473,6 +474,7 @@ class Run:
         df_ej = load_ejecuciones(self.study_dir)
         catalogo = load_fuentes(self.study_dir)
         kit = is_kit_study(self.study_dir)  # el kit conserva los prompts verificados; otro sector usa los neutros
+        redondeo_historico(kit)  # y su redondeo: los textos del kit están verificados con el round de Python
 
         # 1. intake
         ficha_file = self.run_dir / "ficha.json"
@@ -642,6 +644,7 @@ class Run:
                     provider=prov,
                     study_dir=self.study_dir,
                     ficha=ficha,
+                    descubiertas=descubiertas,
                 )
             else:
                 prop = write_client(

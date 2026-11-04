@@ -127,3 +127,46 @@ def test_pipeline_completo_sin_apariciones(tmp_path, monkeypatch):
     assert h[0]["titulo"].startswith("Ninguna de las marcas monitorizadas aparece")
     texto = (tmp_path / "run" / "propuesta.json").read_text(encoding="utf-8")
     assert "líder Academia" not in texto
+
+
+# ---------------------------------------------------------------- redondeo unificado y selección de hallazgos del prospecto
+
+
+def test_redondeo_mitad_arriba_como_la_interfaz():
+    from geo.text import redondear, redondeo_historico
+
+    assert redondear(21.25, 1) == 21.3 and redondear(17 / 80 * 100, 1) == 21.3 and redondear(21.249999999999996, 1) == 21.3
+    assert redondear(2.675, 2) == 2.68 and redondear(-1.25, 1) == -1.3 and redondear(40.5) == 41
+    redondeo_historico(True)  # el kit conserva el round de Python (mitad al par): sus textos están verificados
+    try:
+        assert redondear(21.25, 1) == 21.2 and redondear(41.25, 1) == 41.2
+    finally:
+        redondeo_historico(False)
+
+
+def test_el_verificador_acepta_el_redondeo_antiguo_y_el_nuevo():
+    from geo.reviewer import verify_numbers
+
+    ctx = {"metrics": {"tasa_aparicion_espontanea": 0.2125}}
+    for texto in ("Aparece en el 21,2 % de las consultas.", "Aparece en el 21,3 % de las consultas."):
+        incidencias, verificadas, no_trazables = verify_numbers(texto, ctx)
+        assert no_trazables == 0 and verificadas >= 1, texto
+
+
+def _hallazgo(id_, metrica, tipo="motor"):
+    from geo.schemas import Evidencia, Hallazgo
+
+    return Hallazgo(id=id_, titulo=f"t{id_}", descripcion="d", tipo=tipo, evidencias=[Evidencia(metrica=metrica, valor=1.0, n=10, tabla="T1", ejecucion_ids=["EJ-0001"])],
+                    impacto="alto", confianza="alta", prioridad=int(id_[1:]))
+
+
+def test_el_prospecto_elige_contraste_competidores_fuera_del_radar_y_el_mas_fuerte_del_resto():
+    from geo.writer import seleccionar_hallazgos_prospecto
+
+    hs = [_hallazgo("H1", "tasa[motor=Claude]"), _hallazgo("H2", "score[brecha]"), _hallazgo("H3", "x"), _hallazgo("H4", "contraste_asistida_espontanea.score_asistido[marca=X]", "reputacion"),
+          _hallazgo("H5", "marcas_fuera_del_radar[marca=Y]", "competencia")]
+    sel = seleccionar_hallazgos_prospecto(hs)
+    assert [h.id for h in sel] == ["H1", "H2", "H3"]
+    assert [h.titulo for h in sel] == ["tH4", "tH5", "tH1"]  # contraste, fuera del radar y el más fuerte del resto, renumerados
+    sin = seleccionar_hallazgos_prospecto(hs[:3])  # si no existen, por prioridad
+    assert [h.titulo for h in sin] == ["tH1", "tH2", "tH3"]

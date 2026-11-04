@@ -178,7 +178,8 @@ def _gen_writer_prospect(payload: dict) -> dict:
     sc = ms.get("score_espontaneo", 0.0)
     hallazgos = payload.get("hallazgos_top3") or []
     acciones = payload.get("acciones_top3") or []
-    gancho = f"{marca} aparece en el {ap} % de las consultas espontáneas de los asistentes de IA, con un score de {sc} puntos."
+    por_motor = ", ".join(f"{m} {round(v.get('tasa_aparicion', 0) * 100, 1)} %" for m, v in (ms.get("por_motor_espontanea") or {}).items())
+    gancho = f"{marca} aparece solo en el {ap} % de las consultas espontáneas de los asistentes de IA, con un score de {sc} puntos" + (f": {por_motor}." if por_motor else ".")
     oportunidad = "\n\n".join(f"{i}. {h.get('titulo', '')}: {h.get('descripcion', '')}" for i, h in enumerate(hallazgos, 1))
     que = "\n\n".join(f"{i}. {a.get('titulo', '')}: {a.get('descripcion', '')}" for i, a in enumerate(acciones, 1))
     cuerpo = (
