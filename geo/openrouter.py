@@ -58,6 +58,38 @@ def _headers(api_key: str) -> dict[str, str]:
     return h
 
 
+MAX_RETRY_AFTER_S = 60.0
+
+NO_CREDIT_HINT = (
+    "Sin saldo en OpenRouter (HTTP 402): añade crédito en openrouter.ai/settings/credits "
+    "y reanuda el trabajo; lo ya pagado queda en la caché y no se repite"
+)
+
+
+def _wait_seconds(resp: requests.Response | None, attempt: int) -> float:
+    """Espera antes de reintentar: la cabecera `Retry-After` del proveedor (segundos o fecha HTTP) o la espera exponencial."""
+    default = float(min(2 ** attempt, 10))
+    if resp is None:
+        return default
+    raw = (resp.headers.get("Retry-After") or "").strip()
+    if not raw:
+        return default
+    try:
+        return max(0.0, min(float(raw), MAX_RETRY_AFTER_S))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        from datetime import datetime, timezone
+
+        when = parsedate_to_datetime(raw)
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return max(0.0, min((when - datetime.now(timezone.utc)).total_seconds(), MAX_RETRY_AFTER_S))
+    except Exception:
+        return default
+
+
 def _extract_citations(data: dict) -> list[str]:
     out: list[str] = []
     seen: set[str] = set()
@@ -147,7 +179,7 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
             if resp.status_code == 401:
                 hint = "Clave inválida o revocada"
             elif resp.status_code == 402:
-                hint = "Sin saldo en OpenRouter"
+                hint = NO_CREDIT_HINT
             elif resp.status_code == 404:
                 hint = "Modelo no encontrado"
             full = f"{hint or 'Error del proveedor'}: {msg}".strip(": ").strip()
@@ -175,8 +207,10 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
                     msg = (data.get("error") or {}).get("message", "") if isinstance(data, dict) else ""
                 except Exception:
                     msg = ""
-                raise OpenRouterError(msg or f"HTTP {resp.status_code}", status=resp.status_code, retryable=True)
-            time.sleep(min(2 ** attempt, 10))
+                limite = " (límite de peticiones)" if resp.status_code == 429 else ""
+                raise OpenRouterError(f"HTTP {resp.status_code}{limite}: {msg}".strip(": ").strip() or f"HTTP {resp.status_code}",
+                                      status=resp.status_code, retryable=True)
+            time.sleep(_wait_seconds(resp, attempt))
             attempt += 1
             continue
 

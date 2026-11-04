@@ -6,7 +6,7 @@ from typing import Any
 import docx
 
 from geo.config import CIUDADES_CONOCIDAS, PROMPTS_DIR
-from geo.llm import complete_json
+from geo.llm import complete_json, is_mock_provider
 from geo.schemas import FichaMarca
 
 
@@ -388,6 +388,8 @@ def load_brief(
             raw_text, provider=provider, model=model, use_cache=use_cache
         )
     except Exception:
+        if not is_mock_provider(provider):
+            raise  # con un proveedor real el fallo es visible: la ficha no se completa en silencio con la plantilla
         llm_ficha = None
 
     ficha = merge(parsed, llm_ficha, raw_text=raw_text)

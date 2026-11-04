@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -299,7 +300,11 @@ def _extract_json(text: str) -> dict:
     return json.loads(t)
 
 
-def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: int) -> PropuestaMarcas:
+def _brands_cache_file(model: str, system: str, user: str) -> Path:
+    return _llm.CACHE_DIR / "brands" / (hashlib.sha256(f"{model}|{system}|{user}".encode("utf-8")).hexdigest()[:32] + ".json")
+
+
+def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: int, use_cache: bool = True) -> PropuestaMarcas:
     schema_hint = json.dumps(PropuestaMarcas.model_json_schema(), ensure_ascii=False)
     system = (
         prompt_text(PROMPT_VERSION)
@@ -307,6 +312,12 @@ def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: i
         + schema_hint
     )
     user = _ficha_payload(ficha, max_foco, max_total)
+    cpath = _brands_cache_file(model, system, user)
+    if use_cache and cpath.exists():  # la propuesta con búsqueda web se paga una sola vez por ficha y modelo
+        try:
+            return PropuestaMarcas.model_validate(json.loads(cpath.read_text(encoding="utf-8")))
+        except Exception:
+            pass
     last_err: Exception | None = None
     for intento in range(2):
         content = user if last_err is None else (
@@ -334,6 +345,9 @@ def _call_with_search(ficha: FichaMarca, model: str, max_foco: int, max_total: i
                 if not m.fuente_url:
                     dom = extract_domain(m.dominio) if m.dominio else ""
                     m.fuente_url = next((u for u in res.citations if dom and dom in u), None)
+            if use_cache:
+                cpath.parent.mkdir(parents=True, exist_ok=True)
+                cpath.write_text(prop.model_dump_json(), encoding="utf-8")
             return prop
         except (json.JSONDecodeError, ValidationError) as exc:
             last_err = exc
@@ -352,6 +366,7 @@ def propose_brands(
     provider: str | None = None,
     model: str | None = None,
     write: bool = True,
+    use_cache: bool = True,
 ) -> PropuestaMarcas:
     """Propone las marcas del estudio a partir de la ficha.
 
@@ -382,7 +397,7 @@ def propose_brands(
     if prov == "mock":
         raw = mock_proposal(ficha)
     else:
-        raw = _call_with_search(ficha, model or proposer_model(), max_foco, max_total)
+        raw = _call_with_search(ficha, model or proposer_model(), max_foco, max_total, use_cache)
     prop = validate_brands(raw, ficha, max_foco=max_foco, max_total=max_total)
     if study_dir is not None and write:
         Path(study_dir).mkdir(parents=True, exist_ok=True)

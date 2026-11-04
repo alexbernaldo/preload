@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from backend.api_models import Limits, ModelPrices, ModelRoles, Settings, SettingsTest, SettingsUpdate
 from backend.deps import get_data_dir
+from backend.services import models_check
 from geo import openrouter as orc
 from geo import settings as gs
 
@@ -44,7 +45,7 @@ def _get_settings_payload() -> Settings:
         modelos=roles,
         limites=limits,
         carpeta_datos=data_dir,
-        modelos_inexistentes=[],
+        modelos_inexistentes=(models_check.missing_models() if gs.get("LLM_PROVIDER").strip().lower() == "openrouter" else []),
     )
 
 
@@ -91,15 +92,15 @@ def post_settings_test() -> SettingsTest:
     model = gs.get("LLM_MODEL") or "google/gemini-2.5-flash"
     try:
         res = orc.test_connection(model)
-        info = res.get("key_info") or {}
-        coste_eur = res.get("coste_usd", 0.0) * gs.get_float("USD_EUR") if res.get("coste_usd") else 0.0
+        info = res.get("key") or {}
+        coste_usd = res.get("cost_usd")
         return SettingsTest(
             ok=True,
-            latencia_ms=res.get("latencia_ms"),
-            coste_eur=round(coste_eur, 5),
+            latencia_ms=int(round(float(res.get("latency_s") or 0.0) * 1000)),
+            coste_eur=round(float(coste_usd) * gs.get_float("USD_EUR"), 5) if coste_usd else 0.0,
             gasto_clave_usd=info.get("usage"),
             limite_clave_usd=info.get("limit"),
-            mensaje="Conexión con OpenRouter correcta.",
+            mensaje=f"Conexión con OpenRouter correcta (modelo {res.get('model') or model}).",
         )
     except Exception as exc:
         return SettingsTest(
@@ -123,7 +124,7 @@ def get_settings_models() -> list[ModelPrices]:
                 nombre=m.get("name"),
                 precio_in_usd_m=m.get("price_in_per_m"),
                 precio_out_usd_m=m.get("price_out_per_m"),
-                contexto=m.get("context_length"),
+                contexto=m.get("context"),
             )
         )
     return out

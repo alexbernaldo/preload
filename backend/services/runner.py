@@ -18,7 +18,7 @@ from geo import settings as gs
 from geo.llm import get_llm_stats, reset_llm_stats
 
 from backend.errors import api_error, conflict, locked, not_found, unprocessable
-from backend.services import engine, estimates, inputs, study_files as sf
+from backend.services import engine, estimates, inputs, models_check, study_files as sf
 from backend.services.events import EventBus
 from backend.services.pipeline import ANALYSIS_STEPS, MOTORES, CHECKPOINTS, CHECKPOINT_TITLES, LIVE_STEPS, STEP_NAMES, STEP_TO_CHECKPOINT, steps_from
 from backend.services.store import ProjectStore, atomic_write_json, now_iso, read_json
@@ -69,10 +69,13 @@ class JobRunner:
 
     def reconcile(self, pid: str) -> None:
         """Un proyecto `en_ejecucion` sin hilo vivo (servidor reiniciado) pasa a `interrumpido`."""
-        p = self.store.require(pid)
-        if p["estado"] == "en_ejecucion" and not self.is_running(pid):
-            self.store.update(pid, estado="interrumpido")
-            self._save_job_info(pid, error="El trabajo se interrumpió (se cerró el servidor).")
+        # Bajo el mismo cerrojo que `_finish`: sin él, un sondeo podía leer «en_ejecucion», ver después que el hilo
+        # ya había terminado y sobrescribir el estado final («completado») con «interrumpido».
+        with self._lock:
+            p = self.store.require(pid)
+            if p["estado"] == "en_ejecucion" and not self.is_running(pid):
+                self.store.update(pid, estado="interrumpido")
+                self._save_job_info(pid, error="El trabajo se interrumpió (se cerró el servidor).")
 
     # ------------------------------------------------------------ job.json
     def _job_info(self, pid: str) -> dict[str, Any]:
@@ -109,7 +112,14 @@ class JobRunner:
         return calls, round(cost, 4), bool(stats.get("cost_is_real", False)) and not mock
 
     def progress(self, pid: str) -> dict[str, Any]:
-        """`Progress` del contrato, reconstruido desde `state.json`, la traza y el trabajo en curso."""
+        """`Progress` del contrato, reconstruido desde `state.json`, la traza y el trabajo en curso.
+
+        La instantánea se toma bajo el cerrojo de `_finish`: así el estado del proyecto y el del hilo son coherentes
+        (sin él, un trabajo que terminaba entre ambas lecturas se informaba como «interrumpido»)."""
+        with self._lock:
+            return self._progress(pid)
+
+    def _progress(self, pid: str) -> dict[str, Any]:
         self.reconcile(pid)
         p = self.store.require(pid)
         st = self.store.read_state(pid)
@@ -187,6 +197,11 @@ class JobRunner:
             if provider not in ("openrouter", "mock"):
                 raise unprocessable("proveedor_no_valido", "El proveedor de IA configurado no es válido (usa openrouter).")
             live = p.get("origen_datos") == "vivo" and not ref and kind == "run"
+            if provider == "openrouter":
+                faltan = models_check.missing_models(models_check.JUEZ_ROLES + (models_check.ESTUDIO_ROLES if live else ()))
+                if faltan:
+                    raise unprocessable("modelos_inexistentes", "Estos modelos no existen en OpenRouter: " + ", ".join(faltan)
+                                        + ". Cámbialos en Ajustes antes de lanzar.", {"modelos": faltan})
             self._check_cost(pid, provider, kind, desde_paso, paso, live, confirmo_coste or reuse_confirmation)
             self._prepare_state(pid, p, provider, kind, desde_paso, paso)
             inputs.write_reference_check(self.store, pid, provider)
@@ -501,6 +516,11 @@ class _Hooks:
 
     def on_event(self, step: str, estado: str, info: dict[str, Any]) -> None:
         pid = self.job.pid
+        if estado == "error":
+            self.r.bus.publish(pid, "step", {"paso": step, "estado": "error", "error": _safe_message(RuntimeError(str(info.get("error") or "Error")))})
+            self.r.bus.flush(pid)
+            self.r._persist_progress(pid)
+            return
         if estado == "done":
             deg = step in (self.r.store.read_state(pid).get("degradados") or {})
             mock = self.job.mock

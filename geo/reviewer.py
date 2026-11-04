@@ -9,7 +9,7 @@ import pandas as pd
 from pydantic import BaseModel
 
 from geo.config import PROMPTS_DIR, SCORE_WEIGHTS, SOURCE_QUALITY_BY_TYPE
-from geo.llm import complete_json
+from geo.llm import complete_json, is_mock_provider
 from geo.loader import load_fuentes, load_marcas
 from geo.schemas import FichaMarca, Hallazgo, Incidencia, InformeRevision, Plan
 from geo.text import normalize
@@ -928,7 +928,8 @@ def compliance(
             if inc.texto not in existing_texts:
                 incidencias.append(inc)
     except Exception:
-        pass
+        if not is_mock_provider(provider):
+            raise  # la guardia normativa por LLM no se omite en silencio con un proveedor real
 
     bloqueantes = any(inc.bloqueante for inc in incidencias)
     return InformeRevision(

@@ -124,8 +124,19 @@ def _datos(messages_or_text) -> dict:
     return {}
 
 
+_USER_OPENERS = (  # arranque del mensaje de usuario que construye cada paso del análisis
+    ("Extrae la FichaMarca", "intake_v1"),
+    ("Genera los objetivos y acciones", "strategy_v1"),
+    ("Redacta los bloques narrativos", "writer_client_v1"),
+    ("Revisa el siguiente texto y devuelve las incidencias normativas", "compliance_v1"),
+)
+
+
 def _detect_prompt_version(messages) -> str:
     text = " ".join(m.get("content", "") for m in messages if isinstance(m.get("content", ""), str))
+    for opener, pv in _USER_OPENERS:
+        if opener in text:
+            return pv
     for pv in KNOWN_VERSIONS:
         if pv in text:
             return pv
@@ -321,9 +332,11 @@ def _gen_engine(model: str, prompt: str, web: bool) -> tuple[str, list[str]]:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, obj):
+    def _send(self, code, obj, headers=None):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -383,6 +396,13 @@ class Handler(BaseHTTPRequestHandler):
                 primera = _call_counter["n"] == 1
             if primera:
                 self._send(429, {"error": {"code": 429, "message": "rate limited"}})
+                return
+        if mode == "429_retry_after":  # primera llamada: 429 con Retry-After de 7 s
+            with _lock:
+                _call_counter["n"] += 1
+                primera = _call_counter["n"] == 1
+            if primera:
+                self._send(429, {"error": {"code": 429, "message": "rate limited"}}, {"Retry-After": "7"})
                 return
         if mode == "500_once":
             with _lock:

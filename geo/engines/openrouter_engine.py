@@ -56,10 +56,11 @@ def engine_model(motor: str) -> str:
     return _settings.get(ENGINE_SETTING_KEYS[motor]).strip() or DEFAULT_ENGINE_MODELS[motor]
 
 
-def _cache_file(model: str, repeticion: int, prompt: str, cache_dir: Path | None) -> Path:
+def _cache_file(motor: str, model: str, repeticion: int, prompt: str, cache_dir: Path | None) -> Path:
+    """Una entrada por (motor, modelo, repetición, prompt): dos motores con el mismo modelo no comparten respuesta."""
     base = Path(cache_dir) if cache_dir is not None else CACHE_DIR / "engines"
     base.mkdir(parents=True, exist_ok=True)
-    digest = hashlib.sha256(f"openrouter|{model}|{repeticion}|{prompt}".encode("utf-8")).hexdigest()[:32]
+    digest = hashlib.sha256(f"openrouter|{motor}|{model}|{repeticion}|{prompt}".encode("utf-8")).hexdigest()[:32]
     return base / f"or_{digest}.json"
 
 
@@ -117,7 +118,7 @@ def run(
     `geo.openrouter.OpenRouterError` (el llamador decide si reintenta o excluye la llamada).
     """
     chosen = model or engine_model(motor)
-    cpath = _cache_file(chosen, repeticion, prompt, cache_dir)
+    cpath = _cache_file(motor, chosen, repeticion, prompt, cache_dir)
     if use_cache and cpath.exists():
         try:
             data = json.loads(cpath.read_text(encoding="utf-8"))

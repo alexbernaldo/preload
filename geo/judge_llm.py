@@ -1,5 +1,6 @@
 """Juez basado en LLM con validación de esquemas y garantías por código (F4)."""
 
+import hashlib
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -137,7 +138,7 @@ def _judge_one(
         schema=JuicioEjecucion,
         model=model,
         temperature=0.0,
-        cache_key=f"judge_v1|{ej_id}|{[str(r['marca']) for r in present_rows]}",
+        cache_key=f"judge_v1|{ej_id}|{[str(r['marca']) for r in present_rows]}|{hashlib.sha256(user_prompt.encode('utf-8')).hexdigest()}",
         prompt_version="judge_v1",
         mock_builder=_mock_builder,
         provider=provider,
@@ -225,7 +226,7 @@ def judge_llm(
                 try:
                     res = fut.result()
                     resultados[ej_id] = res
-                except (LLMConfigError, LLMCallLimitError) as exc:
+                except (LLMConfigError, LLMCallLimitError, LLMProviderError) as exc:  # cuota, saldo, modelo o red: el paso falla
                     first_config_error = exc
                     # cancel remaining
                     for f in future_map:

@@ -307,12 +307,15 @@ class Run:
         try:
             fn()
         except Exception as exc:
-            if fallback_fn is not None:
+            # El respaldo (reglas / mock) solo existe con el proveedor mock: con un proveedor real un fallo
+            # deja el paso en error, visible y reintentable, en lugar de marcarlo como hecho.
+            if fallback_fn is not None and self.provider == "mock":
                 degradado = True
                 err_msg = f"Degradado a reglas/mock por error: {exc}"
                 fallback_fn()
             else:
                 self.set_step_status(step, "error")
+                self._emit(step, "error", {"error": str(exc)})
                 after_stats = get_llm_stats()
                 self._append_trace(
                     {

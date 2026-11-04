@@ -108,6 +108,11 @@ def estimate_cost(
     return (tok_in * price_in + tok_out * price_out) / 1_000_000.0
 
 
+def is_mock_provider(provider: str | None = None) -> bool:
+    """`True` si el proveedor efectivo es `mock`: solo entonces se admiten respaldos simulados ante un fallo."""
+    return (provider or _settings.get("LLM_PROVIDER") or LLM_PROVIDER or "mock").strip().lower() == "mock"
+
+
 def resolve_model(provider: str, prompt_version: str, model: str | None = None) -> str:
     if model:
         return model
