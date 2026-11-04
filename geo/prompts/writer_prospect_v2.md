@@ -9,6 +9,6 @@ Tu misión es redactar un diagnóstico ejecutivo de captación y un correo comer
    - `gancho`: 1 frase con la cifra más llamativa de la marca en el estudio.
    - `oportunidad`: 3 hallazgos concretos resumidos con su cifra y tamaño muestral (`n`).
    - `que_hariamos`: 3 acciones de alto impacto adaptadas al perfil de la marca.
-   - `correo_comercial`: asunto + cuerpo de entre 120 y 180 palabras, tono profesional y riguroso, sin promesas de resultado ni comparativas denigratorias, indicando que el análisis parte de datos públicos del sector sin brief interno previo.
+   - `correo_comercial`: asunto + cuerpo de entre 120 y 180 palabras, tono profesional y riguroso, sin promesas de resultado ni comparativas denigratorias, indicando que el análisis parte de datos públicos del sector sin brief interno previo. Preséntate en nombre de la agencia de `firma.agencia` y, si `firma.consultor` no está vacío, termina con «Un saludo,» y su nombre y la agencia; si está vacío, firma solo con la agencia.
 4. **Marco normativo del sector**: {normativa}
 5. **Idioma**: español de España.

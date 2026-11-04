@@ -2688,6 +2688,9 @@ components:
             - apariciones
             - motores
             - evidencia_ids
+        aviso:
+          type: string
+          nullable: true
       required:
       - candidatas
     AddDiscovered:
@@ -3651,6 +3654,12 @@ components:
         modo_presentacion:
           type: boolean
           description: Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas.
+        agencia:
+          type: string
+          description: Nombre de la agencia que firma el correo comercial del modo prospecto.
+        consultor:
+          type: string
+          description: Nombre del consultor que firma el correo comercial.
       required:
       - clave_configurada
       - modelos
@@ -3664,6 +3673,10 @@ components:
           type: object
           additionalProperties:
             type: string
+        agencia:
+          type: string
+        consultor:
+          type: string
         modo_presentacion:
           type: boolean
         modelos:

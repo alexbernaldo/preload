@@ -51,7 +51,9 @@ function Entrada({ control, name, id, multilinea, filas, describedBy, invalido }
 }
 
 /** Formulario completo de la ficha. Sin red: recibe valores y devuelve valores válidos en `onSubmit`. */
-export function FichaForm({ valores, faltantes, origenCampos, guardando, onSubmit, onDirtyChange }: {
+export function FichaForm({ valores, faltantes, origenCampos, guardando, onSubmit, onDirtyChange, presupuestoOrientativo }: {
+  /** Prospecto sin brief: el presupuesto es una estimación orientativa, no un dato del cliente. */
+  presupuestoOrientativo?: boolean
   valores: FichaFormValues
   faltantes: string[]
   origenCampos: Record<string, string>
@@ -116,8 +118,8 @@ export function FichaForm({ valores, faltantes, origenCampos, guardando, onSubmi
       </fieldset>
       <fieldset>
         <legend>Recursos</legend>
-        {texto('presupuesto_min_eur', 'Presupuesto mínimo (€)')}
-        {texto('presupuesto_max_eur', 'Presupuesto máximo (€)')}
+        {texto('presupuesto_min_eur', presupuestoOrientativo ? 'Presupuesto mínimo (€) · estimación orientativa' : 'Presupuesto mínimo (€)')}
+        {texto('presupuesto_max_eur', presupuestoOrientativo ? 'Presupuesto máximo (€) · estimación orientativa' : 'Presupuesto máximo (€)')}
         {texto('equipo', 'Equipo', { filas: 3 })}
       </fieldset>
       <fieldset>

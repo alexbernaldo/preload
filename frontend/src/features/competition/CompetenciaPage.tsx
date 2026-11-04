@@ -15,7 +15,7 @@ type Rol = Marca['rol']
 
 const OPCIONES_ROL = (Object.keys(ROLES_MARCA) as Rol[]).map((r) => ({ value: r, label: ROLES_MARCA[r] }))
 
-function Editor({ id, inicial, aprobado }: { id: string; inicial: ContrasteMercado; aprobado: boolean }) {
+function Editor({ id, inicial, aprobado, prospecto }: { id: string; inicial: ContrasteMercado; aprobado: boolean; prospecto: boolean }) {
   const [borrador, setBorrador] = useState<ContrasteMercado>(inicial)
   const [confirmando, setConfirmando] = useState(false)
   const guardar = useSaveMarket(id)
@@ -34,7 +34,7 @@ function Editor({ id, inicial, aprobado }: { id: string; inicial: ContrasteMerca
         <Select ariaLabel={`Rol de ${row.original.nombre}`} value={row.original.rol} onValueChange={(v) => cambiar(row.original.nombre, { rol: v as Rol })} options={OPCIONES_ROL} />
       ),
     },
-    { header: 'En el brief', cell: ({ row }) => <Chip tone={row.original.declarada_en_brief ? 'good' : 'neutral'}>{row.original.declarada_en_brief ? 'Declarada' : 'No declarada'}</Chip> },
+    { header: prospecto ? 'En la ficha' : 'En el brief', cell: ({ row }) => <Chip tone={row.original.declarada_en_brief ? 'good' : 'neutral'}>{row.original.declarada_en_brief ? 'Declarada' : 'No declarada'}</Chip> },
     { header: 'En los datos', cell: ({ row }) => <Chip tone={row.original.detectada_en_datos ? 'good' : 'warn'}>{row.original.detectada_en_datos ? 'Aparece' : 'Sin datos aún'}</Chip> },
     { header: 'Aparición espontánea', accessorFn: (m) => (m.detectada_en_datos ? pct(m.tasa_aparicion_espontanea) : '—') },
     {
@@ -53,7 +53,7 @@ function Editor({ id, inicial, aprobado }: { id: string; inicial: ContrasteMerca
   return (
     <>
       {inicial.discrepancias_brief.length > 0 && (
-        <Panel title="Discrepancias entre el brief y los datos">
+        <Panel title={prospecto ? 'Discrepancias entre la ficha y los datos' : 'Discrepancias entre el brief y los datos'}>
           <ul>
             {inicial.discrepancias_brief.map((d) => <li key={d}>{d}</li>)}
           </ul>
@@ -110,8 +110,8 @@ export default function CompetenciaPage() {
   const aprobado = project.data?.checkpoints.competencia ?? market.data.aprobado_por_humano
   return (
     <>
-      <PageHeader title="Competencia" description="Define quién cuenta como competidor. Los avisos comparan lo que dice el brief con lo que aparece en los datos." checkpoint={{ n: 1, approved: aprobado }} />
-      <Editor key={market.dataUpdatedAt} id={id} inicial={market.data} aprobado={aprobado} />
+      <PageHeader title="Competencia" description={`Define quién cuenta como competidor. Los avisos comparan lo que dice ${project.data?.tipo === 'prospecto' ? 'la ficha' : 'el brief'} con lo que aparece en los datos.`} checkpoint={{ n: 1, approved: aprobado }} />
+      <Editor key={market.dataUpdatedAt} id={id} inicial={market.data} aprobado={aprobado} prospecto={project.data?.tipo === 'prospecto'} />
     </>
   )
 }

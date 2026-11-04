@@ -48,3 +48,29 @@ def test_la_propuesta_de_prospecto_trae_gancho_oportunidades_acciones_y_correo(c
     texto = "\n".join(s["markdown"] for s in prop["secciones"])
     assert "sintétic" not in texto.lower()  # el estudio es real: no se dice que los datos son sintéticos
     assert prop["metadatos"]["motores"] and all(m["busqueda"] for m in prop["metadatos"]["motores"])
+
+
+def test_el_correo_lo_firman_la_agencia_y_el_consultor_de_ajustes(client, fake_openrouter, monkeypatch):
+    monkeypatch.setenv("AGENCY_NAME", "Agencia Faro")
+    monkeypatch.setenv("CONSULTANT_NAME", "Ana Ruiz")
+    pid = _prospecto_completo(client)
+    cuerpo = client.get(f"/api/projects/{pid}/proposal").json()["correo"]["cuerpo"]
+    assert cuerpo.rstrip().endswith("Ana Ruiz\nAgencia Faro") and "Un saludo," in cuerpo
+
+
+def test_ajustes_de_agencia_y_consultor(client, monkeypatch, tmp_path):
+    import geo.settings as gs
+
+    monkeypatch.setattr(gs, "ENV_PATH", tmp_path / ".env")  # nunca el .env real
+    monkeypatch.setenv("AGENCY_NAME", "reload.")
+    monkeypatch.setenv("CONSULTANT_NAME", "")
+    s = client.get("/api/settings").json()
+    assert s["agencia"] == "reload." and s["consultor"] == ""
+    r = client.put("/api/settings", json={"agencia": "Agencia Faro", "consultor": "Ana Ruiz"})
+    assert r.status_code == 200 and (r.json()["agencia"], r.json()["consultor"]) == ("Agencia Faro", "Ana Ruiz")
+
+
+def test_en_prospecto_la_competencia_habla_de_ficha_y_no_de_brief(client, fake_openrouter):
+    pid = _prospecto_completo(client)
+    mercado = client.get(f"/api/projects/{pid}/market").json()
+    assert mercado["discrepancias_brief"] and not any("el brief" in d for d in mercado["discrepancias_brief"]), mercado["discrepancias_brief"]

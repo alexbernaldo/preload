@@ -42,6 +42,8 @@ _config: dict = {"marcas": []}
 KNOWN_VERSIONS = [
     "brands_v1",
     "prompt_bank_v1",
+    "prompt_bank_v2",
+    "discovery_v1",
     "sources_v1",
     "intake_v1",
     "strategy_v1",
@@ -137,6 +139,7 @@ _USER_OPENERS = (  # arranque del mensaje de usuario que construye cada paso del
     ("Genera los objetivos y acciones", "strategy_v1"),
     ("Redacta los bloques narrativos", "writer_client_v1"),
     ("Redacta la propuesta de captación", "writer_prospect_v1"),
+    ("Filtra las marcas candidatas", "discovery_v1"),
     ("Revisa el siguiente texto y devuelve las incidencias normativas", "compliance_v1"),
 )
 
@@ -188,8 +191,26 @@ def _gen_writer_prospect(payload: dict) -> dict:
         "proponemos medir, actuar y volver a medir. Si les parece bien, podemos presentarles el informe completo con sus evidencias "
         "en una reunión breve esta semana. Quedamos a su disposición para cualquier duda sobre el método o los datos."
     )
+    firma = payload.get("firma") or {}
+    if firma.get("consultor"):
+        cuerpo += f"\n\nUn saludo,\n{firma['consultor']}\n{firma.get('agencia', '')}"
     return {"gancho": gancho, "oportunidad": oportunidad, "que_hariamos": que,
             "correo_comercial": f"**Asunto:** Auditoría de visibilidad de {marca} en asistentes de IA\n\n{cuerpo}"}
+
+
+def _gen_discovery(payload: dict) -> dict:
+    """Filtro de candidatas: se queda con todas salvo los encabezados evidentes y agrupa «X (Online…)» con «X»."""
+    ruido = {"recursos", "atencion", "metodologia", "precios", "horarios"}
+    nombres: dict[str, dict] = {}
+    for c in payload.get("candidatas") or []:
+        nombre = str(c.get("nombre", ""))
+        base = re.sub(r"\s*\(.*$", "", nombre).strip()
+        if not base or base.lower() in ruido:
+            continue
+        e = nombres.setdefault(base.lower(), {"nombre": base, "variantes": [], "dominio": c.get("dominio") or ""})
+        if nombre != base:
+            e["variantes"].append(nombre)
+    return {"marcas": list(nombres.values())}
 
 
 def _gen_brands(payload: dict) -> dict:
@@ -492,10 +513,12 @@ class Handler(BaseHTTPRequestHandler):
                 payload = _datos(messages)
                 if pv == "brands_v1":
                     result = _gen_brands(payload)
-                elif pv == "prompt_bank_v1":
+                elif pv.startswith("prompt_bank"):
                     result = _gen_bank(payload)
                 elif pv == "sources_v1":
                     result = _gen_sources(payload)
+                elif pv == "discovery_v1":
+                    result = _gen_discovery(payload)
                 elif pv.startswith("writer_prospect"):
                     result = _gen_writer_prospect(payload)
                 else:

@@ -1096,6 +1096,7 @@ export interface components {
                 dominio?: string | null;
                 evidencia_ids: string[];
             }[];
+            aviso?: string | null;
         };
         AddDiscovered: {
             nombres: string[];
@@ -1449,12 +1450,18 @@ export interface components {
             } | null;
             /** @description Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas. */
             modo_presentacion?: boolean;
+            /** @description Nombre de la agencia que firma el correo comercial del modo prospecto. */
+            agencia?: string;
+            /** @description Nombre del consultor que firma el correo comercial. */
+            consultor?: string;
         };
         SettingsUpdate: {
             clave?: string;
             busqueda?: {
                 [key: string]: string;
             };
+            agencia?: string;
+            consultor?: string;
             modo_presentacion?: boolean;
             modelos?: components["schemas"]["ModelRoles"];
             limites?: components["schemas"]["Limits"];

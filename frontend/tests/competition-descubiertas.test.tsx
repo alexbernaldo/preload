@@ -20,6 +20,11 @@ describe('DescubiertasLista', () => {
     expect(onAnadir).toHaveBeenCalledWith(['TEC School of English'])
   })
 
+  it('muestra el aviso cuando el filtro del modelo falla', () => {
+    render(<MemoryRouter><DescubiertasLista id="p_1" candidatas={candidatas} aviso="No se ha podido filtrar con el modelo" onAnadir={() => {}} /></MemoryRouter>)
+    expect(screen.getByRole('alert')).toHaveTextContent('No se ha podido filtrar con el modelo')
+  })
+
   it('sin candidatas lo dice', () => {
     render(<MemoryRouter><DescubiertasLista id="p_1" candidatas={[]} onAnadir={() => {}} /></MemoryRouter>)
     expect(screen.getByText(/no han recomendado marcas nuevas/)).toBeInTheDocument()

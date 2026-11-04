@@ -40,10 +40,12 @@ function siguienteAccion(p: Project): { texto: string; ruta: string } | null {
 export default function ResumenPage() {
   const { id = '' } = useParams()
   const project = useProject(id)
-  const diag = useDiagnosis(id, 'espontanea')
-  const findings = useFindings(id)
-  const plan = usePlanResumen(id)
-  const sello = useSelloRevisor(id)
+  // Mientras corre el análisis los resultados aún no existen (409): no se piden hasta que pare, para no llenar la consola de errores
+  const parado = project.data !== undefined && project.data.estado !== 'en_ejecucion'
+  const diag = useDiagnosis(id, 'espontanea', parado)
+  const findings = useFindings(id, parado)
+  const plan = usePlanResumen(id, parado)
+  const sello = useSelloRevisor(id, parado)
   const ficha = useFicha(id)
 
   if (project.isPending) return <p role="status">Cargando el proyecto…</p>
@@ -70,7 +72,7 @@ export default function ResumenPage() {
   if (findings.data) kpis.push({ label: 'Hallazgos', value: formatNum(findings.data.length) })
   if (plan.data) {
     const f = ficha.data?.ficha
-    const rango = f?.presupuesto_min_eur != null && f.presupuesto_max_eur != null ? `Presupuesto del brief: ${formatEur(f.presupuesto_min_eur)} – ${formatEur(f.presupuesto_max_eur)}` : undefined
+    const rango = f?.presupuesto_min_eur != null && f.presupuesto_max_eur != null ? `${p.tipo === 'prospecto' ? 'Presupuesto orientativo (estimación)' : 'Presupuesto del brief'}: ${formatEur(f.presupuesto_min_eur)} – ${formatEur(f.presupuesto_max_eur)}` : undefined
     kpis.push({ label: 'Coste del plan', value: formatEur(plan.data.plan.coste_total_eur), note: rango })
   }
   if (sello.data) {

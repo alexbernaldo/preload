@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 import pandas as pd
+from pydantic import BaseModel, Field
 
 from geo.schemas import Marca
 from geo.text import normalize
@@ -69,7 +70,7 @@ def _parece_marca(nombre: str, *, enlazada: bool = False) -> bool:
         return False
     if all(p in _PALABRAS_GENERICAS | _INICIOS_NO_MARCA | _NO_MARCAS for p in norm_palabras):
         return False
-    if re.search(r"\d{1,2}[:h]\d{2}|\d+\s*(?:€|eur|euros|min|minutos|horas|semanas|meses)", nombre.lower()):
+    if re.search(r"\d{1,2}[:h]\d{2}|\b\d+\s*(?:€|eur|euros|min|minutos|horas|semanas|meses)\b", nombre.lower()):
         return False
     if enlazada:
         return True
@@ -172,3 +173,113 @@ def descubrir(
     ]
     out.sort(key=lambda c: (-c["apariciones"], -len(c["motores"]), normalize(c["nombre"])))
     return out[:limite]
+
+
+# ---------------------------------------------------------------- filtro con el modelo (una sola llamada barata)
+
+MAX_EXTRACTOS = 30
+CARACTERES_POR_EXTRACTO = 1500
+AVISO_SIN_FILTRO = "No se ha podido filtrar con el modelo: se muestra la lista automática, que puede incluir nombres que no son marcas."
+
+
+class _MarcaFiltrada(BaseModel):
+    nombre: str
+    variantes: list[str] = Field(default_factory=list)
+    dominio: str | None = ""
+
+
+class _Filtrado(BaseModel):
+    marcas: list[_MarcaFiltrada] = Field(default_factory=list)
+
+
+def _contiene(texto_norm: str, nombre: str) -> bool:
+    n = normalize(nombre)
+    return len(n) >= 3 and re.search(r"(?<![a-z0-9])" + re.escape(n) + r"(?![a-z0-9])", texto_norm) is not None
+
+
+def _reunir(filtrado: _Filtrado, heuristicas: list[dict[str, Any]], ejecuciones: pd.DataFrame, conocidos: set[str], limite: int) -> list[dict[str, Any]]:
+    """Cuenta las apariciones de cada marca filtrada en las respuestas (nombre y variantes) y suma las de las candidatas que agrupa."""
+    textos = [(str(r["ejecucion_id"]), str(r["motor"]), normalize(str(r["respuesta"]))) for _, r in ejecuciones.iterrows()]
+    por_nombre = {normalize(c["nombre"]): c for c in heuristicas}
+    out: dict[str, dict[str, Any]] = {}
+    for m in filtrado.marcas:
+        nombre = m.nombre.strip()
+        clave = normalize(nombre)
+        if not clave or clave in conocidos:
+            continue
+        nombres = [nombre, *[v for v in m.variantes if v and v.strip()]]
+        ids: set[str] = set()
+        motores: set[str] = set()
+        dominio = (m.dominio or "").strip()
+        for n in nombres:
+            h = por_nombre.get(normalize(n))
+            if h:
+                ids.update(h["evidencia_ids"])
+                motores.update(h["motores"])
+                dominio = dominio or h["dominio"]
+        for eid, motor, txt in textos:
+            if any(_contiene(txt, n) for n in nombres):
+                ids.add(eid)
+                motores.add(motor)
+        if not ids:
+            continue  # no aparece en ninguna respuesta: el modelo se lo ha inventado
+        previo = out.get(clave)
+        if previo:
+            previo["evidencia_ids"] = sorted(set(previo["evidencia_ids"]) | ids)
+            previo["motores"] = sorted(set(previo["motores"]) | motores)
+            previo["apariciones"] = len(previo["evidencia_ids"])
+        else:
+            out[clave] = {"nombre": nombre, "apariciones": len(ids), "motores": sorted(motores), "dominio": dominio, "evidencia_ids": sorted(ids)}
+    res = sorted(out.values(), key=lambda c: (-c["apariciones"], -len(c["motores"]), normalize(c["nombre"])))
+    return res[:limite]
+
+
+def descubrir_filtrado(
+    ejecuciones: pd.DataFrame,
+    marcas: Sequence[Marca],
+    *,
+    excluir: Sequence[str] = (),
+    sector: str = "",
+    provider: str | None = None,
+    model: str | None = None,
+    use_cache: bool = True,
+    limite: int = MAX_CANDIDATAS,
+) -> tuple[list[dict[str, Any]], str | None]:
+    """Lista heurística filtrada por UNA llamada al modelo del juez (cacheada): deja solo marcas reales, agrupa variantes y recupera
+    las que la heurística pierde si aparecen en el texto. Devuelve `(candidatas, aviso)`; si la llamada falla, la lista heurística con aviso."""
+    import json
+
+    from geo import llm as _llm
+
+    heuristicas = descubrir(ejecuciones, marcas, excluir=excluir, limite=60)
+    if not heuristicas or ejecuciones is None or len(ejecuciones) == 0:
+        return heuristicas[:limite], None
+    conocidos, _ = _conocidos(marcas, excluir)
+    extractos = [
+        {"id": str(r["ejecucion_id"]), "texto": str(r["respuesta"])[:CARACTERES_POR_EXTRACTO]}
+        for _, r in ejecuciones.head(MAX_EXTRACTOS).iterrows()
+    ]
+    datos = {
+        "sector": sector,
+        "marcas_monitorizadas": [m.nombre for m in marcas],
+        "candidatas": [{"nombre": c["nombre"], "apariciones": c["apariciones"], "dominio": c["dominio"]} for c in heuristicas],
+        "extractos": extractos,
+    }
+    try:
+        from geo.study.common import prompt_text
+
+        filtrado = _llm.complete_json(
+            prompt_text("discovery_v1"),
+            "Filtra las marcas candidatas de este estudio:\n<datos>" + json.dumps(datos, ensure_ascii=False) + "</datos>",
+            _Filtrado,
+            model=model,
+            prompt_version="discovery_v1",
+            mock_builder=lambda: _Filtrado(marcas=[_MarcaFiltrada(nombre=c["nombre"], dominio=c["dominio"]) for c in heuristicas]),
+            provider=provider,
+            use_cache=use_cache,
+        )
+        return _reunir(filtrado, heuristicas, ejecuciones, conocidos, limite), None
+    except Exception:
+        if _llm.is_mock_provider(provider):
+            return heuristicas[:limite], None
+        return heuristicas[:limite], AVISO_SIN_FILTRO

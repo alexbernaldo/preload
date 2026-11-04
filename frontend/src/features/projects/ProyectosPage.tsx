@@ -7,6 +7,7 @@ import type { Tone } from '@/components'
 import { api } from '@/api/client'
 import { formatDate, formatEur } from '@/lib/format'
 import type { components } from '@/api/schema'
+import { BarraSeleccion } from './BarraSeleccion'
 
 type Project = components['schemas']['Project']
 
@@ -38,6 +39,7 @@ export default function ProyectosPage() {
   const [q, setQ] = useState('')
   const [filtroEstado, setFiltroEstado] = useState<string>('todos')
   const [verArchivados, setVerArchivados] = useState(false)
+  const [seleccion, setSeleccion] = useState<string[]>([])
 
   // Modales
   const [renombrando, setRenombrando] = useState<Project | null>(null)
@@ -90,6 +92,17 @@ export default function ProyectosPage() {
       })
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  })
+
+  // Archivar (o desarchivar) varios a la vez, para dejar la lista limpia antes de grabar
+  const mutArchiveMany = useMutation({
+    mutationFn: async ({ ids, archivado }: { ids: string[]; archivado: boolean }) => {
+      await Promise.all(ids.map((id) => api.PATCH('/projects/{id}', { params: { path: { id } }, body: { archivado } })))
+    },
+    onSuccess: () => {
+      setSeleccion([])
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
   })
 
   const mutDuplicate = useMutation({
@@ -160,6 +173,16 @@ export default function ProyectosPage() {
         <Checkbox checked={verArchivados} onCheckedChange={setVerArchivados} label="Ver archivados" />
       </div>
 
+      <BarraSeleccion
+        visibles={filtrados.length}
+        seleccionados={filtrados.filter((p) => seleccion.includes(p.id)).length}
+        verArchivados={verArchivados}
+        archivando={mutArchiveMany.isPending}
+        onSeleccionarTodos={(todos) => setSeleccion(todos ? filtrados.map((p) => p.id) : [])}
+        onLimpiar={() => setSeleccion([])}
+        onArchivar={() => mutArchiveMany.mutate({ ids: filtrados.filter((p) => seleccion.includes(p.id)).map((p) => p.id), archivado: !verArchivados })}
+      />
+
       {isLoading ? (
         <div className="project-list" aria-busy>
           {[0, 1].map((i) => <Skeleton key={i} height={84} />)}
@@ -187,6 +210,7 @@ export default function ProyectosPage() {
         <div className="project-list">
           {filtrados.map((p) => (
             <article key={p.id} className="project-card">
+              <Checkbox label={`Seleccionar ${p.nombre}`} checked={seleccion.includes(p.id)} onCheckedChange={(c) => setSeleccion((s) => (c ? [...s, p.id] : s.filter((x) => x !== p.id)))} />
               <Avatar nombre={p.marca ?? p.nombre} size="lg" />
               <div className="project-card-main">
                 <div className="project-card-title">

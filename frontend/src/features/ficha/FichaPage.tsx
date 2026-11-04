@@ -52,7 +52,7 @@ export default function FichaPage() {
 
   return (
     <>
-      <PageHeader title="Ficha" description="Revisa lo que se ha extraído del brief antes de seguir. Todo lo que cambies se usará en el resto del análisis." checkpoint={{ n: 0, approved: aprobada }} />
+      <PageHeader title="Ficha" description={project.data?.tipo === 'prospecto' ? 'Revisa los datos de la marca que has escrito antes de seguir. Todo lo que cambies se usará en el resto del análisis.' : 'Revisa lo que se ha extraído del brief antes de seguir. Todo lo que cambies se usará en el resto del análisis.'} checkpoint={{ n: 0, approved: aprobada }} />
       {faltantes.length > 0 && (
         <p role="status">
           <Chip tone="warn">Faltan datos</Chip> Completa los campos marcados como «Falta» antes de aprobar la ficha.
@@ -69,6 +69,7 @@ export default function FichaPage() {
           guardando={guardar.isPending}
           onSubmit={onSubmit}
           onDirtyChange={setSucio}
+          presupuestoOrientativo={project.data?.tipo === 'prospecto'}
         />
         <aside aria-label="Brief original">
           <Panel title="Brief original">

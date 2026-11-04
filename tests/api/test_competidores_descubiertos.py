@@ -61,3 +61,25 @@ def test_el_cambio_de_marcas_recalcula_desde_la_deteccion_y_el_contrato_acepta_m
     assert r.status_code == 200 and r.json()["pasos"][:3] == ["detect", "judge", "metrics"]
     assert client.get(f"/api/projects/{pid}/invalidation?cambio=market").status_code == 200  # el nombre del contrato
     assert client.get(f"/api/projects/{pid}/invalidation?cambio=findings").status_code == 200
+
+
+def test_el_filtro_con_el_modelo_se_hace_una_sola_vez_y_se_cachea(client, fake_openrouter):
+    import json
+
+    import requests
+
+    pid = _proyecto_con_estudio(client)
+    primera = client.get(f"/api/projects/{pid}/market/discovered").json()
+    segunda = client.get(f"/api/projects/{pid}/market/discovered").json()
+    assert primera == segunda and primera["aviso"] is None and primera["candidatas"]
+    nombres = {c["nombre"] for c in primera["candidatas"]}
+    assert "Recursos" not in nombres and "TEC School of English" in nombres
+    peticiones = requests.get(f"{fake_openrouter}/_requests", timeout=5).json()["peticiones"]
+    assert sum("Filtra las marcas candidatas" in json.dumps(p, ensure_ascii=False) for p in peticiones) == 1  # la segunda sale de la caché
+
+
+def test_si_falla_el_modelo_la_api_avisa_y_devuelve_la_lista_automatica(client, fake_openrouter, monkeypatch):
+    pid = _proyecto_con_estudio(client)
+    monkeypatch.setenv("FAKE_OR_FAIL", "402")
+    r = client.get(f"/api/projects/{pid}/market/discovered").json()
+    assert r["aviso"] and r["candidatas"]

@@ -921,11 +921,15 @@ def write_prospect(
         for idx, a in enumerate(top_3_acciones)
     ]
 
-    # Correo comercial entre 120 y 180 palabras, profesional y sin promesas
+    # Correo comercial entre 120 y 180 palabras, profesional y sin promesas; lo firman la agencia y el consultor de Ajustes
+    from geo.settings import get as _ajuste
+
+    agencia_txt = (_ajuste("AGENCY_NAME") or "reload.").strip()
+    consultor_txt = (_ajuste("CONSULTANT_NAME") or "").strip()
     correo_mock = (
         f"**Asunto:** Auditoría de visibilidad de {marca} en ChatGPT, Gemini, Perplexity y Claude\n\n"
         f"Estimado equipo de Dirección de {marca},\n\n"
-        f"En reload. hemos realizado un estudio sectorial independiente sobre cómo recomiendan los asistentes "
+        f"En {agencia_txt} hemos realizado un estudio sectorial independiente sobre cómo recomiendan los asistentes "
         f"de IA a {sector_txt} tras analizar {n_total} ejecuciones en ChatGPT, Gemini, "
         f"Perplexity y Claude (nota: diagnóstico elaborado a partir de {'datos públicos y sintéticos del sector' if kit else 'las respuestas de los propios asistentes'}, "
         f"sin brief interno previo de {destino_txt}).\n\n"
@@ -937,6 +941,7 @@ def write_prospect(
         f"Hemos preparado tres intervenciones concretas sobre datos estructurados, contenidos de decisión y "
         f"gestión de objeciones para transformar esas apariciones pasivas en {conversion_txt}. "
         f"¿Tendrían 20 minutos esta semana para revisar el informe completo con sus evidencias?"
+        + (f"\n\nUn saludo,\n{consultor_txt}\n{agencia_txt}" if consultor_txt else "")
     )
 
     mock_prosp = _ProspectNarrativeLLM(
@@ -957,6 +962,7 @@ def write_prospect(
         "metrics_summary": metrics_prosp,
         "hallazgos_top3": [h.model_dump() for h in hallazgos_prosp],
         "acciones_top3": [a.model_dump() for a in top_3_acciones],
+        "firma": {"agencia": agencia_txt, "consultor": consultor_txt},
     }
     user_prompt = (
         "Redacta la propuesta de captación en modo prospecto usando únicamente las cifras de <datos>:\n"

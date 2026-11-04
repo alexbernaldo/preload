@@ -29,6 +29,8 @@ DEFAULTS: dict[str, str] = {
     "ANTHROPIC_API_KEY": "",
     "OPENAI_API_KEY": "",
     "PRESENTATION_MODE": "0",
+    "AGENCY_NAME": "reload.",  # firma del correo comercial del modo prospecto
+    "CONSULTANT_NAME": "",
     # Búsqueda web por motor (ver geo/search_config.py) y tope de tokens de salida por motor.
     "ENGINE_SEARCH_CHATGPT": "parallel:fast:3",
     "ENGINE_SEARCH_GEMINI": "parallel:fast:6",

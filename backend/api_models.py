@@ -489,6 +489,7 @@ class DiscoveredBrand(BaseModel):
 
 class DiscoveredBrands(BaseModel):
     candidatas: list[DiscoveredBrand]
+    aviso: str | None = None  # p. ej. el filtro del modelo ha fallado y se muestra la lista automática
 
 
 class AddDiscovered(BaseModel):
@@ -597,6 +598,8 @@ class Settings(BaseModel):
     modelos_inexistentes: list[str] | None = None
     modo_presentacion: bool = False
     busqueda: dict[str, str] | None = None  # búsqueda web por motor (chatgpt, gemini, claude, perplexity)
+    agencia: str = "reload."  # firma del correo comercial del modo prospecto
+    consultor: str = ""
 
 
 class SettingsUpdate(BaseModel):
@@ -605,6 +608,8 @@ class SettingsUpdate(BaseModel):
     limites: Limits | None = None
     modo_presentacion: bool | None = None
     busqueda: dict[str, str] | None = None
+    agencia: str | None = None
+    consultor: str | None = None
 
 
 class SettingsTest(BaseModel):

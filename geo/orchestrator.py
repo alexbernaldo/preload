@@ -15,7 +15,8 @@ from geo.prompts_select import is_kit_study
 from geo.config import BRIEF_MD, LLM_MODEL, LLM_PROVIDER, REFERENCE_DATA_DIR, RUNS_DIR
 from geo.detection import detect
 from geo.export import export_docx, export_md
-from geo.discovery import descubrir
+from geo.discovery import descubrir_filtrado
+from geo.sectors import sector_granular
 from geo.findings import generate_findings
 from geo.intake import load_brief
 from geo.judge import judge_ensemble
@@ -576,7 +577,7 @@ class Run:
         market_obj = self.load_market()
 
         # 6. findings (el kit no descubre marcas: su catálogo es cerrado)
-        descubiertas = None if kit else descubrir(df_ej, marcas, excluir=[ficha.marca, *ficha.competidores_declarados])
+        descubiertas = None if kit else descubrir_filtrado(df_ej, marcas, excluir=[ficha.marca, *ficha.competidores_declarados], sector=sector_granular(ficha), provider=self.provider)[0]
         if descubiertas:
             tdir = self.run_dir / "tablas"
             tdir.mkdir(parents=True, exist_ok=True)

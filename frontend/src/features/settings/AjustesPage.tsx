@@ -23,6 +23,8 @@ export default function AjustesPage() {
   const [claude, setClaude] = useState('')
   const [perplexity, setPerplexity] = useState('')
   const [busqueda, setBusqueda] = useState<Record<string, string>>({})
+  const [agencia, setAgencia] = useState('reload.')
+  const [consultor, setConsultor] = useState('')
 
   // Límites
   const [concurrencia, setConcurrencia] = useState(8)
@@ -51,6 +53,8 @@ export default function AjustesPage() {
         setClaude(settings.modelos.claude || '')
         setPerplexity(settings.modelos.perplexity || '')
         setBusqueda(settings.busqueda ?? {})
+        setAgencia(settings.agencia ?? 'reload.')
+        setConsultor(settings.consultor ?? '')
       }
       if (settings.limites) {
         setConcurrencia(settings.limites.concurrencia)
@@ -67,6 +71,8 @@ export default function AjustesPage() {
         body: {
           clave: clave.trim() ? clave.trim() : undefined,
           busqueda,
+          agencia,
+          consultor,
           modelos: {
             juez: juez.trim() || undefined,
             redaccion: redaccion.trim() || undefined,
@@ -290,6 +296,20 @@ export default function AjustesPage() {
               </p>
             </div>
           </div>
+        </div>
+      </Panel>
+
+      <Panel title="Firma del correo comercial (modo prospecto)">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-1">
+            <label className="text-xs font-medium" htmlFor="nombre-agencia">Nombre de la agencia</label>
+            <Input id="nombre-agencia" value={agencia} onChange={(e) => setAgencia(e.target.value)} placeholder="reload." className="text-xs" />
+          </div>
+          <div className="grid gap-1">
+            <label className="text-xs font-medium" htmlFor="nombre-consultor">Nombre del consultor</label>
+            <Input id="nombre-consultor" value={consultor} onChange={(e) => setConsultor(e.target.value)} placeholder="Nombre y apellidos" className="text-xs" />
+          </div>
+          <p className="sm:col-span-2 text-[11px] text-[var(--fg-muted)]">Firman el correo comercial de las propuestas de prospecto.</p>
         </div>
       </Panel>
 

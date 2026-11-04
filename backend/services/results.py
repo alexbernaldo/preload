@@ -102,6 +102,11 @@ def _extra(store: ProjectStore, pid: str) -> dict[str, Any]:
     return read_json(store.run_dir(pid) / "market_extra.json", {}) or {}
 
 
+def _a_ficha(texto: str) -> str:
+    """Prospecto sin brief: «el brief» pasa a «la ficha» y «del brief» a «de la ficha»."""
+    return re.sub(r"\bel brief\b", "la ficha", re.sub(r"\bdel brief\b", "de la ficha", texto))
+
+
 def get_market(store: ProjectStore, pid: str) -> dict[str, Any]:
     data = read_json(run_file(store, pid, "market.json", "market"))
     excl = set(_extra(store, pid).get("excluidas", []))
@@ -110,6 +115,11 @@ def get_market(store: ProjectStore, pid: str) -> dict[str, Any]:
     for m in out["marcas"]:
         m["excluida"] = m["nombre"] in excl
     out["candidatas_no_catalogadas"] = _candidatas(store, pid)
+    if store.require(pid).get("tipo") == "prospecto":  # sin brief: el contraste es entre la ficha y los datos
+        out["discrepancias_brief"] = [_a_ficha(d) for d in out["discrepancias_brief"]]
+        for m in out["marcas"]:
+            if m.get("nota"):
+                m["nota"] = _a_ficha(m["nota"])
     return out
 
 
@@ -131,18 +141,24 @@ def _candidatas(store: ProjectStore, pid: str) -> list[str]:
 def get_discovered(store: ProjectStore, pid: str) -> dict[str, Any]:
     """Marcas que los asistentes recomiendan y no están en marcas.csv (extracción sobre las respuestas ya guardadas, sin LLM)."""
     store.require(pid)
-    from geo.discovery import descubrir
+    from geo.discovery import descubrir_filtrado
     from geo.loader import load_ejecuciones, load_marcas
     from geo.prompts_select import is_kit_study
 
     d = store.study_dir(pid)
     ej_csv, marcas_csv = sf.study_file(d, "ejecuciones"), sf.study_file(d, "marcas")
     if is_kit_study(d) or not ej_csv.exists() or not marcas_csv.exists():
-        return {"candidatas": []}
+        return {"candidatas": [], "aviso": None}
     ej = load_ejecuciones(path=ej_csv, prompts_path=sf.study_file(d, "banco_prompts"))
     ficha = inputs.current_ficha(store, pid)
     excluir = [ficha.marca, *ficha.competidores_declarados] if ficha else []
-    return {"candidatas": [{**c, "dominio": c["dominio"] or None} for c in descubrir(ej, load_marcas(marcas_csv), excluir=excluir)]}
+    from backend.services import estimates
+    from geo.sectors import sector_granular
+
+    # Una sola llamada barata (modelo del juez, cacheada) que deja solo marcas reales; si falla, la lista automática con un aviso
+    candidatas, aviso = descubrir_filtrado(ej, load_marcas(marcas_csv), excluir=excluir, sector=sector_granular(ficha) if ficha else "",
+                                           provider=estimates.effective_provider(store, pid))
+    return {"candidatas": [{**c, "dominio": c["dominio"] or None} for c in candidatas], "aviso": aviso}
 
 
 def add_discovered(store: ProjectStore, pid: str, nombres: list[str]) -> dict[str, Any]:

@@ -5,8 +5,9 @@ import { unwrap } from '@/features/data/common'
 
 export type FindingPatch = components['schemas']['FindingPatch']
 
-export function useFindings(id: string) {
+export function useFindings(id: string, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['project', id, 'findings'],
     queryFn: () => unwrap(api.GET('/projects/{id}/findings', { params: { path: { id } } })),
   })

@@ -131,7 +131,7 @@ export default function PlanPage() {
             : null}
           <p className="text-sm tabular-nums">
             {formatEur(server.plan.coste_total_eur)} en el plan
-            {presupuesto !== null && server.presupuesto_min_eur != null ? ` · horquilla del brief: ${formatEur(server.presupuesto_min_eur)} – ${formatEur(presupuesto)}` : ' · el brief no indica horquilla'}
+            {presupuesto !== null && server.presupuesto_min_eur != null ? ` · ${project.data?.tipo === 'prospecto' ? 'estimación orientativa' : 'horquilla del brief'}: ${formatEur(server.presupuesto_min_eur)} – ${formatEur(presupuesto)}` : (project.data?.tipo === 'prospecto' ? ' · sin estimación de presupuesto' : ' · el brief no indica horquilla')}
           </p>
           {dirty && <p className="text-xs text-[var(--brand-neutral)]">Los costes editados se recalculan al guardar.</p>}
         </div>

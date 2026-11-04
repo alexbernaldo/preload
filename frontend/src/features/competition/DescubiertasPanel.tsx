@@ -10,12 +10,13 @@ import { useAddDiscovered, useDiscovered } from './api'
 type Candidata = components['schemas']['DiscoveredBrands']['candidatas'][number]
 
 /** Marcas que los asistentes recomiendan y el estudio no monitoriza (nivel 2 del reto: descubrimiento de competidores). */
-export function DescubiertasLista({ id, candidatas, onAnadir }: { id: string; candidatas: Candidata[]; onAnadir: (nombres: string[]) => void }) {
+export function DescubiertasLista({ id, candidatas, aviso, onAnadir }: { id: string; candidatas: Candidata[]; aviso?: string | null; onAnadir: (nombres: string[]) => void }) {
   const [elegidas, setElegidas] = useState<string[]>([])
   const alternar = (n: string, c: boolean) => setElegidas((e) => (c ? [...e, n] : e.filter((x) => x !== n)))
   if (candidatas.length === 0) return <p>Los asistentes no han recomendado marcas nuevas en las respuestas.</p>
   return (
     <>
+      {aviso && <p role="alert">{aviso}</p>}
       <table>
         <thead>
           <tr><th scope="col">Añadir</th><th scope="col">Marca</th><th scope="col">Apariciones</th><th scope="col">Asistentes</th><th scope="col">Evidencia</th></tr>
@@ -55,10 +56,10 @@ export function DescubiertasPanel({ id }: { id: string }) {
     <Panel title="Marcas recomendadas que no estás monitorizando">
       {q.isPending && <p role="status">Buscando marcas en las respuestas…</p>}
       {q.isError && <ErrorState error={q.error} onRetry={() => void q.refetch()} />}
-      {q.data && !pendientes && <DescubiertasLista id={id} candidatas={q.data.candidatas} onAnadir={setPendientes} />}
+      {q.data && !pendientes && <DescubiertasLista id={id} candidatas={q.data.candidatas} aviso={q.data.aviso} onAnadir={setPendientes} />}
       {pendientes && <RecalcConfirm id={id} cambio="marcas" onConfirm={(p, c) => void confirmar(p, c)} onCancel={() => setPendientes(null)} />}
       {(anadir.isError || recalcular.isError) && <ErrorState error={(anadir.error ?? recalcular.error) as Error} />}
-      <p><small>Se extraen de las respuestas ya guardadas, sin llamadas nuevas. Añadirlas vuelve a detectar y juzgar todo el estudio.</small></p>
+      <p><small>Se extraen de las respuestas ya guardadas y un modelo barato deja solo marcas reales (una llamada, que se guarda). Añadirlas vuelve a detectar y juzgar todo el estudio.</small></p>
     </Panel>
   )
 }
