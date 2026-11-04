@@ -42,6 +42,9 @@ class ChatResult:
     cost_usd: float | None
     citations: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
+    finish_reason: str | None = None  # `length` = respuesta cortada por el tope de tokens
+    usage: dict = field(default_factory=dict)  # `usage` tal cual lo devuelve OpenRouter (coste y desglose)
+    citation_titles: dict[str, str] = field(default_factory=dict)  # url -> título de la cita
 
 
 def _base_url() -> str:
@@ -55,6 +58,12 @@ def _api_key(api_key: str | None) -> str:
     if env is not None and env.strip() != "":
         return env.strip()
     return get("OPENROUTER_API_KEY").strip()
+
+
+def _search_payload(cfg) -> dict:
+    from geo.search_config import payload
+
+    return payload(cfg)
 
 
 def _headers(api_key: str) -> dict[str, str]:
@@ -97,6 +106,21 @@ def _wait_seconds(resp: requests.Response | None, attempt: int) -> float:
         return default
 
 
+def _citation_titles(data: dict) -> dict[str, str]:
+    """Título de cada cita (`url_citation.title`), por URL: en Gemini es lo único que dice de qué dominio viene un enlace de redirección."""
+    try:
+        msg = data["choices"][0]["message"]
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for a in msg.get("annotations") or []:
+        if isinstance(a, dict) and a.get("type") == "url_citation":
+            uc = a.get("url_citation") or {}
+            if uc.get("url") and uc.get("title"):
+                out[uc["url"]] = str(uc["title"])
+    return out
+
+
 def _extract_citations(data: dict) -> list[str]:
     out: list[str] = []
     seen: set[str] = set()
@@ -125,7 +149,8 @@ def _extract_citations(data: dict) -> list[str]:
 
 
 def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
-         max_tokens=4096, api_key=None, retries=4) -> ChatResult:
+         max_tokens=4096, api_key=None, retries=4, web_config=None) -> ChatResult:
+    """`web_search`: activa la búsqueda web. `web_config` (`geo.search_config.Busqueda`) la configura; sin ella, el plugin web por defecto."""
     key = _api_key(api_key)
     if not key:
         raise OpenRouterError("Falta OPENROUTER_API_KEY.", status=401, retryable=False)
@@ -140,8 +165,11 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
-    if web_search and not str(model).startswith("perplexity/"):
-        payload["plugins"] = [{"id": "web", "max_results": 5}]
+    if web_search and not str(model).startswith("perplexity/"):  # Perplexity (sonar) ya busca por sí mismo
+        if web_config is None:
+            payload["plugins"] = [{"id": "web", "max_results": 5}]
+        else:
+            payload.update(_search_payload(web_config))
 
     had_response_format = json_mode
     attempt = 0
@@ -239,7 +267,9 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
         cost_usd = float(cost) if cost is not None else None
         citations = _extract_citations(data)
         model_ret = data.get("model") or model
-        return ChatResult(text=text, model=model_ret, tokens_in=tok_in, tokens_out=tok_out, cost_usd=cost_usd, citations=citations, raw=data)
+        return ChatResult(text=text, model=model_ret, tokens_in=tok_in, tokens_out=tok_out, cost_usd=cost_usd, citations=citations, raw=data,
+                          finish_reason=choice.get("finish_reason"), usage=usage if isinstance(usage, dict) else {},
+                          citation_titles=_citation_titles(data))
 
     raise OpenRouterError("Error inesperado", status=None, retryable=True)
 

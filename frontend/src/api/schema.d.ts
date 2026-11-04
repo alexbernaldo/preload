@@ -1381,11 +1381,18 @@ export interface components {
             carpeta_datos?: string | null;
             /** @description null si no se pudo consultar el catálogo de OpenRouter (modelos sin validar). */
             modelos_inexistentes?: string[] | null;
+            /** @description Búsqueda web por motor (chatgpt, gemini, claude, perplexity): nativa, nativa:low, parallel:fast:3, exa:3, ninguna… */
+            busqueda?: {
+                [key: string]: string;
+            } | null;
             /** @description Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas. */
             modo_presentacion?: boolean;
         };
         SettingsUpdate: {
             clave?: string;
+            busqueda?: {
+                [key: string]: string;
+            };
             modo_presentacion?: boolean;
             modelos?: components["schemas"]["ModelRoles"];
             limites?: components["schemas"]["Limits"];

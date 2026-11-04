@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 from geo import llm as _llm
 from geo import openrouter as _openrouter
 from geo import reference as _reference
+from geo import search_config as _search
 from geo import settings as _settings
 from geo.engines import openrouter_engine as _engine
 from geo.schemas import FichaMarca, Prompt
@@ -37,7 +38,7 @@ MAX_FAIL_RATIO = 0.20
 
 # Tokens medios por llamada con búsqueda web (los resultados de la búsqueda se suman a la entrada).
 TOKENS_IN_PER_CALL = 1800
-TOKENS_OUT_PER_CALL = 800
+TOKENS_OUT_PER_CALL = 1500  # medido en el paso b) real: 877 a 1.842 tokens de salida por respuesta
 TOKENS_IN_PER_CALL_NATIVE = 200  # Perplexity ya integra la búsqueda
 # Coste de la búsqueda web por llamada (USD), orden de magnitud 0,005-0,012 $ según el motor.
 WEB_SEARCH_USD: dict[str, float] = {"ChatGPT": 0.010, "Gemini": 0.012, "Claude": 0.010, "Perplexity": 0.005}
@@ -103,6 +104,23 @@ def _price_per_token(model: str) -> tuple[float, float]:
     return p
 
 
+def consulta_estimada(motor: str) -> tuple[int, int, float]:
+    """(tokens de entrada, tokens de salida, USD de búsqueda) de una consulta del motor con su configuración de búsqueda actual.
+
+    Perplexity (sonar) busca por sí mismo: una búsqueda y casi nada de entrada. En el resto, la configuración de Ajustes
+    decide: nativa = varias búsquedas del proveedor y decenas de miles de tokens de resultados; motor externo = una
+    búsqueda de precio fijo y pocos resultados inyectados."""
+    precio_nativo = _openrouter.web_search_price(_engine.engine_model(motor))
+    if motor == "Perplexity":
+        return TOKENS_IN_PER_CALL_NATIVE, TOKENS_OUT_PER_CALL, precio_nativo if precio_nativo is not None else WEB_SEARCH_USD[motor]
+    busqueda = _engine.engine_search(motor)
+    return (
+        _search.tokens_entrada_estimados(busqueda),
+        TOKENS_OUT_PER_CALL,
+        _search.precio_busqueda_usd(busqueda, precio_nativo if precio_nativo is not None else WEB_SEARCH_USD[motor]),
+    )
+
+
 def estimate_study(
     bank: list[Prompt],
     marcas: list[Any],
@@ -120,14 +138,12 @@ def estimate_study(
     eur_consultas = 0.0
     for motor in config.motores:
         n = len(insts) * reps
-        tin = TOKENS_IN_PER_CALL_NATIVE if motor == "Perplexity" else TOKENS_IN_PER_CALL
+        tin, tout, busqueda = consulta_estimada(motor)
         pin, pout = _price_per_token(_engine.engine_model(motor))
-        busqueda = _openrouter.web_search_price(_engine.engine_model(motor))  # precio real del catálogo; si no consta, el orientativo
-        busqueda = WEB_SEARCH_USD[motor] if busqueda is None else busqueda
-        eur_consultas += n * ((tin * pin + TOKENS_OUT_PER_CALL * pout) + busqueda) * usd_eur
+        eur_consultas += n * ((tin * pin + tout * pout) + busqueda) * usd_eur
         total_consultas += n
         tok_in_total += n * tin
-        tok_out_total += n * TOKENS_OUT_PER_CALL
+        tok_out_total += n * tout
 
     nd = DOMINIOS_NUEVOS_ESTIMADOS if dominios_nuevos is None else dominios_nuevos
     lotes = math.ceil(nd / DOMINIOS_POR_LOTE) if nd > 0 else 0
@@ -195,6 +211,7 @@ class StudyRunResult:
     ejecuciones_csv: Path
     meta_jsonl: Path | None
     fallos: list[dict[str, Any]] = field(default_factory=list)
+    truncadas: int = 0  # respuestas cortadas por el tope de tokens (no se cachean)
 
 
 # ---------------------------------------------------------------- ejecución
@@ -417,6 +434,11 @@ def run_study(
                         "cache": res.cached,
                         "simulado": res.simulado,
                         "urls": res.urls,
+                        "finish_reason": res.finish_reason,
+                        "truncada": res.truncada,
+                        "busqueda": res.busqueda,
+                        "max_tokens": res.max_tokens,
+                        "usage": res.usage,
                     },
                     ensure_ascii=False,
                 )
@@ -434,6 +456,7 @@ def run_study(
         ejecuciones_csv=csv_path,
         meta_jsonl=meta_path,
         fallos=fallos,
+        truncadas=sum(1 for r in resultados if r["res"].truncada),
     )
 
 

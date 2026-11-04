@@ -569,6 +569,7 @@ class Settings(BaseModel):
     carpeta_datos: str | None = None  # oculta en modo presentación
     modelos_inexistentes: list[str] | None = None
     modo_presentacion: bool = False
+    busqueda: dict[str, str] | None = None  # búsqueda web por motor (chatgpt, gemini, claude, perplexity)
 
 
 class SettingsUpdate(BaseModel):
@@ -576,6 +577,7 @@ class SettingsUpdate(BaseModel):
     modelos: ModelRoles | None = None
     limites: Limits | None = None
     modo_presentacion: bool | None = None
+    busqueda: dict[str, str] | None = None
 
 
 class SettingsTest(BaseModel):

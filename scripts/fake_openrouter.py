@@ -5,6 +5,7 @@ Uso: python scripts/fake_openrouter.py --port 8763
 Rutas: GET /models, GET /key, POST /chat/completions, POST /_config (marcas que citan los motores).
 Fallos (variable de entorno FAKE_OR_FAIL, leída en cada petición): 401 | 402 | 429_once | 500_always | 500_once | bad_json.
 Retraso opcional por petición: FAKE_OR_DELAY_MS.
+Cortes por longitud: FAKE_OR_FINISH=length. Enlaces de redirección de Gemini: FAKE_OR_VERTEX=1 (o sin_titulo). Peticiones recibidas: GET /_requests.
 Modelo que declara la respuesta (distinto del pedido, como hace OpenRouter al enrutar): FAKE_OR_RESPOND_MODEL.
 
 Respuestas estructuradas (cuando la petición lleva mensaje de sistema o response_format json):
@@ -35,6 +36,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 _lock = threading.Lock()
 _call_counter = {"n": 0, "errores_500": 0}
+_requests: list[dict] = []  # cuerpos de las peticiones de chat recibidas (GET /_requests), para comprobar qué se envía
 _config: dict = {"marcas": []}
 
 KNOWN_VERSIONS = [
@@ -68,6 +70,7 @@ def reset_state() -> None:
     with _lock:
         _call_counter["n"] = 0
         _call_counter["errores_500"] = 0
+        _requests.clear()
         _config["marcas"] = []
 
 
@@ -362,6 +365,10 @@ class Handler(BaseHTTPRequestHandler):
             ]
             self._send(200, {"data": models})
             return
+        if path == "/_requests":
+            with _lock:
+                self._send(200, {"peticiones": list(_requests)})
+            return
         if path == "/key":
             self._send(200, {"data": {"label": "test-key", "usage": 0.0, "limit": 10.0, "is_free_tier": True}})
             return
@@ -394,6 +401,8 @@ class Handler(BaseHTTPRequestHandler):
         # Se lee siempre el cuerpo antes de responder, también en los modos de error: cerrar la conexión con datos sin leer
         # provoca un RST y el cliente puede perder la respuesta («connection reset by peer»).
         req = self._read_json()
+        with _lock:
+            _requests.append(req)
 
         delay = os.environ.get("FAKE_OR_DELAY_MS")
         if delay:
@@ -478,12 +487,20 @@ class Handler(BaseHTTPRequestHandler):
             if urls:
                 if str(model).startswith("perplexity/"):
                     extra["citations"] = urls
+                elif os.environ.get("FAKE_OR_VERTEX") and str(model).startswith("google/"):
+                    # Gemini: enlaces de redirección del grounding; el título es el dominio salvo en FAKE_OR_VERTEX=sin_titulo
+                    sin = os.environ.get("FAKE_OR_VERTEX") == "sin_titulo"
+                    message["annotations"] = [
+                        {"type": "url_citation", "url_citation": {"url": f"https://vertexaisearch.cloud.google.com/grounding-api-redirect/{i}",
+                                                                   "title": "" if sin else _domain(u)}}
+                        for i, u in enumerate(urls)
+                    ]
                 else:
                     message["annotations"] = [
                         {"type": "url_citation", "url_citation": {"url": u, "title": _domain(u)}} for u in urls
                     ]
 
-        resp_obj = {"id": "fake-1", "model": os.environ.get("FAKE_OR_RESPOND_MODEL") or model, "choices": [{"message": message}], "usage": usage, **extra}
+        resp_obj = {"id": "fake-1", "model": os.environ.get("FAKE_OR_RESPOND_MODEL") or model, "choices": [{"message": message, "finish_reason": "length" if (os.environ.get("FAKE_OR_FINISH") == "length" and not structured) else "stop"}], "usage": usage, **extra}
         self._send(200, resp_obj)
 
     def log_message(self, *args):

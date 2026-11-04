@@ -48,6 +48,7 @@ def _get_settings_payload() -> Settings:
         limites=limits,
         carpeta_datos=None if presentacion else data_dir,
         modo_presentacion=presentacion,
+        busqueda={k: gs.get(f"ENGINE_SEARCH_{k.upper()}") for k in ("chatgpt", "gemini", "claude", "perplexity")},
         modelos_inexistentes=(models_check.missing_models() if gs.get("LLM_PROVIDER").strip().lower() == "openrouter" else []),
     )
 
@@ -78,6 +79,12 @@ def put_settings(body: SettingsUpdate) -> Settings:
             to_save["ENGINE_MODEL_CLAUDE"] = m.claude
         if m.perplexity:
             to_save["ENGINE_MODEL_PERPLEXITY"] = m.perplexity
+    if body.busqueda:
+        from geo import search_config
+
+        for motor, spec in body.busqueda.items():
+            if motor.lower() in ("chatgpt", "gemini", "claude", "perplexity") and spec.strip():
+                to_save[f"ENGINE_SEARCH_{motor.upper()}"] = str(search_config.parse(spec))  # forma canónica
     if body.modo_presentacion is not None:
         to_save["PRESENTATION_MODE"] = "1" if body.modo_presentacion else "0"
     if body.limites:

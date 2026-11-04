@@ -3517,6 +3517,12 @@ components:
           description: null si no se pudo consultar el catálogo de OpenRouter (modelos sin validar).
           items:
             type: string
+        busqueda:
+          type: object
+          nullable: true
+          description: 'Búsqueda web por motor (chatgpt, gemini, claude, perplexity): nativa, nativa:low, parallel:fast:3, exa:3, ninguna…'
+          additionalProperties:
+            type: string
         modo_presentacion:
           type: boolean
           description: Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas.
@@ -3529,6 +3535,10 @@ components:
       properties:
         clave:
           type: string
+        busqueda:
+          type: object
+          additionalProperties:
+            type: string
         modo_presentacion:
           type: boolean
         modelos:

@@ -29,6 +29,13 @@ DEFAULTS: dict[str, str] = {
     "ANTHROPIC_API_KEY": "",
     "OPENAI_API_KEY": "",
     "PRESENTATION_MODE": "0",
+    # Búsqueda web por motor (ver geo/search_config.py) y tope de tokens de salida por motor.
+    "ENGINE_SEARCH_CHATGPT": "parallel:fast:3",
+    "ENGINE_SEARCH_GEMINI": "parallel:fast:3",
+    "ENGINE_SEARCH_CLAUDE": "parallel:fast:3",
+    "ENGINE_SEARCH_PERPLEXITY": "nativa",
+    "ENGINE_MAX_TOKENS": "3000",
+    "ENGINE_MAX_TOKENS_GEMINI": "4000",
 }
 
 SECRET_KEYS: set[str] = {"OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}

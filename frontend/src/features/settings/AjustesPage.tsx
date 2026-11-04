@@ -22,6 +22,7 @@ export default function AjustesPage() {
   const [gemini, setGemini] = useState('')
   const [claude, setClaude] = useState('')
   const [perplexity, setPerplexity] = useState('')
+  const [busqueda, setBusqueda] = useState<Record<string, string>>({})
 
   // Límites
   const [concurrencia, setConcurrencia] = useState(8)
@@ -49,6 +50,7 @@ export default function AjustesPage() {
         setGemini(settings.modelos.gemini || '')
         setClaude(settings.modelos.claude || '')
         setPerplexity(settings.modelos.perplexity || '')
+        setBusqueda(settings.busqueda ?? {})
       }
       if (settings.limites) {
         setConcurrencia(settings.limites.concurrencia)
@@ -64,6 +66,7 @@ export default function AjustesPage() {
       await api.PUT('/settings', {
         body: {
           clave: clave.trim() ? clave.trim() : undefined,
+          busqueda,
           modelos: {
             juez: juez.trim() || undefined,
             redaccion: redaccion.trim() || undefined,
@@ -274,6 +277,17 @@ export default function AjustesPage() {
                 <label className="text-xs text-[var(--fg-muted)]">Perplexity</label>
                 <Input value={perplexity} onChange={(e) => setPerplexity(e.target.value)} placeholder="perplexity/sonar" className="text-xs" />
               </div>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(['chatgpt', 'gemini', 'claude', 'perplexity'] as const).map((m) => (
+                <div key={m} className="grid gap-1">
+                  <label className="text-xs text-[var(--fg-muted)]" htmlFor={`busqueda-${m}`}>Búsqueda web · {m === 'chatgpt' ? 'ChatGPT' : m === 'gemini' ? 'Gemini' : m === 'claude' ? 'Claude' : 'Perplexity'}</label>
+                  <Input id={`busqueda-${m}`} value={busqueda[m] ?? ''} disabled={m === 'perplexity'} onChange={(e) => setBusqueda({ ...busqueda, [m]: e.target.value })} placeholder="parallel:fast:3" className="text-xs font-mono" />
+                </div>
+              ))}
+              <p className="sm:col-span-2 text-[11px] text-[var(--fg-muted)]">
+                «nativa» usa la búsqueda del propio proveedor (la más fiel y la más cara: cada búsqueda se cobra aparte). «parallel:fast:3» o «exa:3» hacen una sola búsqueda previa de 3 resultados (mucho más barata). Perplexity ya busca por sí mismo.
+              </p>
             </div>
           </div>
         </div>
