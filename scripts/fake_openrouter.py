@@ -59,6 +59,10 @@ MODELS = [
 ]
 
 
+# Precio por búsqueda web que declara el catálogo (en USD) para algunos modelos.
+WEB_SEARCH = {"openai/gpt-4o-mini": "0.01", "google/gemini-2.5-flash": "0.014", "anthropic/claude-haiku-4.5": "0.01", "perplexity/sonar": "0.005"}
+
+
 def reset_state() -> None:
     """Reinicia los contadores (para tests que reutilizan el servidor)."""
     with _lock:
@@ -352,7 +356,7 @@ class Handler(BaseHTTPRequestHandler):
                     "id": mid,
                     "name": name,
                     "context_length": ctx,
-                    "pricing": {"prompt": pin, "completion": pout},
+                    "pricing": {"prompt": pin, "completion": pout, **({"web_search": WEB_SEARCH[mid]} if mid in WEB_SEARCH else {})},
                 }
                 for mid, name, ctx, pin, pout in MODELS
             ]
@@ -386,6 +390,10 @@ class Handler(BaseHTTPRequestHandler):
         if path != "/chat/completions":
             self._send(404, {"error": {"code": 404, "message": "not found"}})
             return
+
+        # Se lee siempre el cuerpo antes de responder, también en los modos de error: cerrar la conexión con datos sin leer
+        # provoca un RST y el cliente puede perder la respuesta («connection reset by peer»).
+        req = self._read_json()
 
         delay = os.environ.get("FAKE_OR_DELAY_MS")
         if delay:
@@ -431,7 +439,6 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        req = self._read_json()
         model = req.get("model", "fake/model")
         messages = req.get("messages", [])
         text_all = " ".join(m.get("content", "") for m in messages if isinstance(m.get("content", ""), str))
@@ -485,7 +492,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(port: int = 0, host: str = "127.0.0.1") -> ThreadingHTTPServer:
     """Crea el servidor (port=0: puerto libre). Llamar a serve_forever() en un hilo o en el proceso principal."""
-    httpd = ThreadingHTTPServer((host, port), Handler)
+    class _Servidor(ThreadingHTTPServer):
+        # La cola de conexiones pendientes por defecto es de 5: con 8 peticiones simultáneas (juez) Windows reseteaba
+        # alguna conexión (WinError 10054) y el test veía «error de red» en lugar del error esperado.
+        request_queue_size = 256
+
+    httpd = _Servidor((host, port), Handler)
     httpd.daemon_threads = True
     return httpd
 

@@ -566,14 +566,16 @@ class Settings(BaseModel):
     clave_mascara: str | None = None
     modelos: ModelRoles
     limites: Limits
-    carpeta_datos: str
+    carpeta_datos: str | None = None  # oculta en modo presentación
     modelos_inexistentes: list[str] | None = None
+    modo_presentacion: bool = False
 
 
 class SettingsUpdate(BaseModel):
     clave: str | None = None
     modelos: ModelRoles | None = None
     limites: Limits | None = None
+    modo_presentacion: bool | None = None
 
 
 class SettingsTest(BaseModel):

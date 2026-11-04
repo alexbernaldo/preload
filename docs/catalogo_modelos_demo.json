@@ -1,0 +1,31 @@
+{
+  "fecha": "2026-11-04",
+  "fuente": "https://openrouter.ai/api/v1/models",
+  "precios_usd_por_token": {
+    "google/gemini-3.8-flash": {
+      "prompt": 8.25e-07,
+      "completion": 4.125e-06,
+      "web_search": 0.014
+    },
+    "perplexity/sonar": {
+      "prompt": 1e-06,
+      "completion": 1e-06,
+      "web_search": 0.005
+    },
+    "anthropic/claude-sonnet-5.5": {
+      "prompt": 2e-06,
+      "completion": 1e-05,
+      "web_search": 0.01
+    },
+    "anthropic/claude-haiku-5.5": {
+      "prompt": 1e-07,
+      "completion": 5e-07,
+      "web_search": 0.01
+    },
+    "openai/gpt-6.1-terra": {
+      "prompt": 1e-06,
+      "completion": 5e-06,
+      "web_search": 0.01
+    }
+  }
+}

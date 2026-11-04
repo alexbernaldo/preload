@@ -6,15 +6,15 @@ from pathlib import Path
 from typing import Any
 
 from geo import settings as gs
+from geo import openrouter as orc
 from geo.llm import estimate_cost_for_model
+from geo.study.runner import TOKENS_IN_PER_CALL, TOKENS_IN_PER_CALL_NATIVE, TOKENS_OUT_PER_CALL
 
 from backend.services import engine, inputs, study_files as sf
 from backend.services.pipeline import ANALYSIS_STEPS, MOTORES, STEP_NAMES
 from backend.services.store import ProjectStore
 
 WEB_SEARCH_USD = 0.008          # coste orientativo de búsqueda web por consulta del estudio en vivo
-STUDY_TOKENS_IN = 300
-STUDY_TOKENS_OUT = 1100
 SECONDS_PER_STUDY_CALL = 9.0
 
 
@@ -103,11 +103,18 @@ def study_estimate(store: ProjectStore, pid: str) -> dict[str, Any]:
         return _empty(tope)
     model_key = {"ChatGPT": "ENGINE_MODEL_CHATGPT", "Gemini": "ENGINE_MODEL_GEMINI", "Perplexity": "ENGINE_MODEL_PERPLEXITY", "Claude": "ENGINE_MODEL_CLAUDE"}
     eur = 0.0
+    tokens_in = 0
+    usd_eur = gs.get_float("USD_EUR")
     for m in motores:
-        per_call = estimate_cost_for_model(gs.get(model_key[m]), STUDY_TOKENS_IN, STUDY_TOKENS_OUT) + WEB_SEARCH_USD * gs.get_float("USD_EUR")
-        eur += per_call * len(instances) * reps
-    pasos = [{"id": "queries", "nombre": STEP_NAMES["queries"], "llamadas": llamadas, "tokens_in": llamadas * STUDY_TOKENS_IN,
-              "tokens_out": llamadas * STUDY_TOKENS_OUT, "eur": round(eur, 4)}]
+        modelo = gs.get(model_key[m])
+        tin = TOKENS_IN_PER_CALL_NATIVE if m == "Perplexity" else TOKENS_IN_PER_CALL  # los resultados de la búsqueda web se suman a la entrada
+        busqueda = orc.web_search_price(modelo)  # precio real del catálogo; si no consta, el orientativo
+        busqueda = WEB_SEARCH_USD if busqueda is None else busqueda
+        n = len(instances) * reps
+        eur += (estimate_cost_for_model(modelo, tin, TOKENS_OUT_PER_CALL) + busqueda * usd_eur) * n
+        tokens_in += tin * n
+    pasos = [{"id": "queries", "nombre": STEP_NAMES["queries"], "llamadas": llamadas, "tokens_in": tokens_in,
+              "tokens_out": llamadas * TOKENS_OUT_PER_CALL, "eur": round(eur, 4)}]
     conc = max(1, gs.get_int("LLM_CONCURRENCY"))
     return _finish(pasos, llamadas / conc * SECONDS_PER_STUDY_CALL / 60.0)
 

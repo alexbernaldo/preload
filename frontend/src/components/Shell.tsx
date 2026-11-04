@@ -86,6 +86,8 @@ function RunIndicator({ projectId }: { projectId: string }) {
 
 function ProjectSidebar({ id }: { id: string }) {
   const { data: project } = useProject(id)
+  const { data: ajustes } = useSettings()
+  const presentacion = ajustes?.modo_presentacion === true // en modo presentación no se muestra «Calidad y trazas»
   const estado = project ? ESTADO_PROYECTO[project.estado] : undefined
   const nombre = project?.nombre ?? 'Proyecto'
   return (
@@ -98,7 +100,7 @@ function ProjectSidebar({ id }: { id: string }) {
       {GROUPS.map((g) => (
         <div key={g.label} role="group" aria-label={g.label}>
           <div className="side-label" aria-hidden>{g.label}</div>
-          {g.items.map((s) => {
+          {g.items.filter((s) => !(presentacion && s.to === 'calidad')).map((s) => {
             const approved = s.checkpoint && project ? project.checkpoints[s.checkpoint] : undefined
             const Icon = s.icon
             return (

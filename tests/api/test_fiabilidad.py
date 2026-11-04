@@ -117,28 +117,29 @@ def test_402_da_un_mensaje_explicito_y_no_se_reintenta(monkeypatch):
 def test_un_paso_que_falla_queda_en_error_visible_y_se_reanuda(client, fake_openrouter, monkeypatch):
     pid = _preparar(client)
     assert client.post(f"/api/projects/{pid}/run", json={"confirmo_coste": True}).status_code == 202
-    assert wait_done(client, pid)["estado"] == "esperando_revision"  # estudio hecho; parado en la ficha
+    previo = wait_done(client, pid)
+    assert previo["estado"] == "esperando_revision", previo  # estudio hecho; parado en la ficha
 
     cola = deps._bus.subscribe(pid)
     monkeypatch.setenv("FAKE_OR_FAIL", "402")  # se agota el saldo justo al empezar el juez
     assert client.post(f"/api/projects/{pid}/checkpoints/0/approve", json={}).status_code == 200
     prog = wait_done(client, pid)
-    assert prog["estado"] == "error"
+    assert prog["estado"] == "error", prog
     pasos = {p["id"]: p for p in prog["pasos"]}
-    assert pasos["judge"]["estado"] == "error" and "saldo" in (pasos["judge"]["error"] or "").lower()
-    assert pasos["detect"]["estado"] == "hecho"  # lo anterior se conserva
+    assert pasos["judge"]["estado"] == "error" and "saldo" in (pasos["judge"]["error"] or "").lower(), pasos["judge"]
+    assert pasos["detect"]["estado"] == "hecho", pasos["detect"]  # lo anterior se conserva
     eventos = []
     while not cola.empty():
         eventos.append(cola.get_nowait())
-    assert any(e == "step" and d.get("paso") == "judge" and d.get("estado") == "error" and "saldo" in d.get("error", "").lower() for e, d in eventos)
-    assert any(e == "done" and d.get("estado") == "error" for e, d in eventos)
-    assert not (deps._store.read_state(pid).get("degradados") or {})  # nada marcado como «hecho automático»
+    assert any(e == "step" and d.get("paso") == "judge" and d.get("estado") == "error" and "saldo" in d.get("error", "").lower() for e, d in eventos), eventos
+    assert any(e == "done" and d.get("estado") == "error" for e, d in eventos), eventos
+    assert not (deps._store.read_state(pid).get("degradados") or {}), deps._store.read_state(pid)  # nada marcado como «hecho automático»
 
     monkeypatch.delenv("FAKE_OR_FAIL")
     assert client.post(f"/api/projects/{pid}/run/resume", json={"confirmo_coste": True}).status_code == 202
     prog = wait_done(client, pid)
     assert prog["estado"] == "esperando_revision", prog["estado"]  # sigue hasta el siguiente punto de control
-    assert {p["id"]: p["estado"] for p in prog["pasos"]}["judge"] == "hecho"
+    assert {p["id"]: p["estado"] for p in prog["pasos"]}["judge"] == "hecho", prog
 
 
 def test_el_respaldo_simulado_solo_existe_con_el_proveedor_mock(monkeypatch, tmp_path):
@@ -394,3 +395,17 @@ def test_sin_catalogo_no_se_pueden_validar_los_modelos_pero_no_se_bloquea(client
     assert client.get("/api/settings").json()["modelos_inexistentes"] is None  # la interfaz avisa de que no se validaron
     assert client.post(f"/api/projects/{pid}/run", json={"confirmo_coste": True}).status_code == 202
     assert wait_done(client, pid)["estado"] == "esperando_revision"
+
+
+# ------------------------------------------------------------------ precio de la búsqueda web
+
+
+def test_la_estimacion_usa_el_precio_de_busqueda_del_catalogo(fake_openrouter):
+    import geo.openrouter as orc
+
+    assert orc.web_search_price("perplexity/sonar") is None  # sin catálogo descargado no se sale a la red
+    orc.list_models(force=True)
+    assert orc.web_search_price("perplexity/sonar") == 0.005
+    assert orc.web_search_price("google/gemini-2.5-flash") == 0.014
+    assert orc.web_search_price("fake/model") is None  # el catálogo no lo declara: se usa el orientativo
+    assert orc.web_search_price("no/existe") is None

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button, Input, PageHeader, Panel } from '@/components'
 import { api } from '@/api/client'
+import { failOnError } from '@/features/data/common'
 import { formatEur } from '@/lib/format'
 import type { components } from '@/api/schema'
 import { ModelValidationNotice } from './ModelValidationNotice'
@@ -89,6 +90,17 @@ export default function AjustesPage() {
     },
   })
 
+  // El modo presentación se aplica al instante (no espera a «Guardar cambios»): se activa antes de grabar.
+  const mutPresentacion = useMutation({
+    mutationFn: async (activo: boolean) => {
+      const res = await api.PUT('/settings', { body: { modo_presentacion: activo } })
+      failOnError(res)
+    },
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['settings'] })
+    },
+  })
+
   const mutTest = useMutation({
     mutationFn: async () => {
       const res = await api.POST('/settings/test', {})
@@ -128,6 +140,25 @@ export default function AjustesPage() {
       />
 
       {/* 1. Conexión OpenRouter */}
+      {/* 0. Modo presentación */}
+      <Panel title="Modo presentación">
+        <label className="flex items-start gap-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            className="mt-1"
+            checked={mutPresentacion.isPending ? mutPresentacion.variables === true : settings?.modo_presentacion === true}
+            onChange={(e) => mutPresentacion.mutate(e.target.checked)}
+          />
+          <span>
+            <strong>Activar para grabar o proyectar.</strong>
+            <span className="block text-xs text-[var(--fg-muted)]">
+              Oculta la clave (también su máscara), la ruta de la carpeta de datos y la pantalla «Calidad y trazas». Se puede desactivar aquí mismo.
+            </span>
+          </span>
+        </label>
+        {mutPresentacion.isError && <p role="alert" className="mt-2 text-xs text-[var(--bad)]">No se ha podido cambiar el modo presentación.</p>}
+      </Panel>
+
       <Panel title="Conexión con OpenRouter">
         <div className="grid gap-4">
           <div className="grid gap-1.5">
@@ -137,7 +168,7 @@ export default function AjustesPage() {
             <div className="flex items-center gap-3">
               <Input
                 type="password"
-                placeholder={settings?.clave_mascara || 'sk-or-v1-...'}
+                placeholder={settings?.modo_presentacion ? 'Clave oculta en modo presentación' : settings?.clave_mascara || 'sk-or-v1-...'}
                 value={clave}
                 onChange={(e) => setClave(e.target.value)}
                 className="flex-1 font-mono text-sm"
@@ -152,7 +183,7 @@ export default function AjustesPage() {
             </div>
             <p className="text-xs text-[var(--fg-muted)]">
               {settings?.clave_configurada ? (
-                <span>Clave activa configurada ({settings.clave_mascara}). Introduce un nuevo valor para sustituirla.</span>
+                <span>Clave activa configurada{settings.clave_mascara ? ` (${settings.clave_mascara})` : ''}. Introduce un nuevo valor para sustituirla.</span>
               ) : (
                 <span>No hay clave configurada. Los análisis se ejecutarán con los datos base del estudio.</span>
               )}{' '}
@@ -197,7 +228,7 @@ export default function AjustesPage() {
             <Input
               value={juez}
               onChange={(e) => setJuez(e.target.value)}
-              placeholder="google/gemini-2.5-flash"
+              placeholder="anthropic/claude-haiku-5.5"
               className="text-xs"
             />
           </div>
@@ -206,7 +237,7 @@ export default function AjustesPage() {
             <Input
               value={redaccion}
               onChange={(e) => setRedaccion(e.target.value)}
-              placeholder="anthropic/claude-sonnet-4.5"
+              placeholder="anthropic/claude-sonnet-5.5"
               className="text-xs"
             />
           </div>
@@ -215,7 +246,7 @@ export default function AjustesPage() {
             <Input
               value={propuesta}
               onChange={(e) => setPropuesta(e.target.value)}
-              placeholder="google/gemini-2.5-flash"
+              placeholder="anthropic/claude-haiku-5.5"
               className="text-xs"
             />
           </div>
@@ -229,15 +260,15 @@ export default function AjustesPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1">
                 <label className="text-xs text-[var(--fg-muted)]">ChatGPT</label>
-                <Input value={chatgpt} onChange={(e) => setChatgpt(e.target.value)} placeholder="openai/gpt-4o" className="text-xs" />
+                <Input value={chatgpt} onChange={(e) => setChatgpt(e.target.value)} placeholder="openai/gpt-6.1-terra" className="text-xs" />
               </div>
               <div className="grid gap-1">
                 <label className="text-xs text-[var(--fg-muted)]">Gemini</label>
-                <Input value={gemini} onChange={(e) => setGemini(e.target.value)} placeholder="google/gemini-2.5-flash" className="text-xs" />
+                <Input value={gemini} onChange={(e) => setGemini(e.target.value)} placeholder="google/gemini-3.8-flash" className="text-xs" />
               </div>
               <div className="grid gap-1">
                 <label className="text-xs text-[var(--fg-muted)]">Claude</label>
-                <Input value={claude} onChange={(e) => setClaude(e.target.value)} placeholder="anthropic/claude-3.5-sonnet" className="text-xs" />
+                <Input value={claude} onChange={(e) => setClaude(e.target.value)} placeholder="anthropic/claude-haiku-5.5" className="text-xs" />
               </div>
               <div className="grid gap-1">
                 <label className="text-xs text-[var(--fg-muted)]">Perplexity</label>
@@ -294,20 +325,22 @@ export default function AjustesPage() {
         </div>
       </Panel>
 
-      {/* 4. Almacenamiento */}
+      {/* 4. Almacenamiento: la ruta lleva el usuario del sistema, así que no se muestra en modo presentación */}
+      {!settings?.modo_presentacion && (
       <Panel title="Carpeta de datos">
-        <div className="grid gap-2">
-          <label className="text-xs font-medium">Ruta de proyectos en disco</label>
-          <Input
-            value={settings?.carpeta_datos || ''}
-            readOnly
-            className="bg-[var(--surface-2)] text-xs font-mono"
-          />
-          <p className="text-[11px] text-[var(--fg-muted)]">
-            Todos los proyectos se almacenan localmente como archivos JSON y Parquet en esta ubicación.
-          </p>
-        </div>
-      </Panel>
+          <div className="grid gap-2">
+            <label className="text-xs font-medium">Ruta de proyectos en disco</label>
+            <Input
+              value={settings?.carpeta_datos || ''}
+              readOnly
+              className="bg-[var(--surface-2)] text-xs font-mono"
+            />
+            <p className="text-[11px] text-[var(--fg-muted)]">
+              Todos los proyectos se almacenan localmente como archivos JSON y Parquet en esta ubicación.
+            </p>
+          </div>
+        </Panel>
+      )}
     </div>
   )
 }

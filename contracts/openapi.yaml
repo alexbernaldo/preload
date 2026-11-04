@@ -3509,20 +3509,28 @@ components:
           $ref: '#/components/schemas/Limits'
         carpeta_datos:
           type: string
+          nullable: true
+          description: Oculta (null) en modo presentación.
         modelos_inexistentes:
           type: array
+          nullable: true
+          description: null si no se pudo consultar el catálogo de OpenRouter (modelos sin validar).
           items:
             type: string
+        modo_presentacion:
+          type: boolean
+          description: Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas.
       required:
       - clave_configurada
       - modelos
       - limites
-      - carpeta_datos
     SettingsUpdate:
       type: object
       properties:
         clave:
           type: string
+        modo_presentacion:
+          type: boolean
         modelos:
           $ref: '#/components/schemas/ModelRoles'
         limites:

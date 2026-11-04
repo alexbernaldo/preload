@@ -169,6 +169,31 @@ test('resultados de un proyecto ya analizado (ACADEMIA_ID)', async ({ page }) =>
   await recorrer(page, 'academia-resultados', process.env.ACADEMIA_ID!, ruido, true)
 })
 
+test('modo presentación oculta la clave, la ruta de datos y Calidad y trazas', async ({ page, request }) => {
+  const ruido = vigilar(page)
+  const proyectos = await (await request.get('/api/projects')).json()
+  const kit = proyectos.find((p: { nombre: string }) => p.nombre.includes('Alborada'))
+  await page.goto('/ajustes')
+  await expect(page.getByText(/Clave activa configurada \(/)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Carpeta de datos' })).toBeVisible()
+  await ver(page, 'presentacion', 'ajustes-antes', ruido)
+  await page.getByRole('checkbox', { name: /Activar para grabar o proyectar/ }).click()
+  await expect(page.getByRole('checkbox', { name: /Activar para grabar o proyectar/ })).toBeChecked()
+  await expect(page.getByText(/Clave activa configurada\./)).toBeVisible()  // sin máscara entre paréntesis
+  await expect(page.getByRole('heading', { name: 'Carpeta de datos' })).toHaveCount(0)
+  await ver(page, 'presentacion', 'ajustes-activado', ruido)
+  await ir(page, `/proyectos/${kit.id}`)
+  await expect(page.getByRole('link', { name: 'Calidad y trazas' })).toHaveCount(0)
+  await ver(page, 'presentacion', 'resumen-sin-calidad', ruido)
+  await page.goto(`/proyectos/${kit.id}/calidad`)  // enlace directo a la pantalla oculta
+  await expect(page).toHaveURL(new RegExp(`/proyectos/${kit.id}$`))
+  const ajustes = await (await request.get('/api/settings')).text()
+  expect(ajustes).not.toContain('clave-falsa'); expect(ajustes).not.toContain('Users')
+  await ir(page, '/ajustes')
+  await page.getByRole('checkbox', { name: /Activar para grabar o proyectar/ }).click()  // se deja como estaba
+  await expect(page.getByRole('heading', { name: 'Carpeta de datos' })).toBeVisible()
+})
+
 test.afterAll(() => {
   mkdirSync(CAPTURAS, { recursive: true })
   const ruta = join(CAPTURAS, 'informe.json')

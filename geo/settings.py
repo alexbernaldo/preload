@@ -28,6 +28,7 @@ DEFAULTS: dict[str, str] = {
     "ENGINE_MODEL_PERPLEXITY": "perplexity/sonar",
     "ANTHROPIC_API_KEY": "",
     "OPENAI_API_KEY": "",
+    "PRESENTATION_MODE": "0",
 }
 
 SECRET_KEYS: set[str] = {"OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}

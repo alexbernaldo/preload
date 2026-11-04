@@ -122,7 +122,9 @@ def estimate_study(
         n = len(insts) * reps
         tin = TOKENS_IN_PER_CALL_NATIVE if motor == "Perplexity" else TOKENS_IN_PER_CALL
         pin, pout = _price_per_token(_engine.engine_model(motor))
-        eur_consultas += n * ((tin * pin + TOKENS_OUT_PER_CALL * pout) + WEB_SEARCH_USD[motor]) * usd_eur
+        busqueda = _openrouter.web_search_price(_engine.engine_model(motor))  # precio real del catálogo; si no consta, el orientativo
+        busqueda = WEB_SEARCH_USD[motor] if busqueda is None else busqueda
+        eur_consultas += n * ((tin * pin + TOKENS_OUT_PER_CALL * pout) + busqueda) * usd_eur
         total_consultas += n
         tok_in_total += n * tin
         tok_out_total += n * TOKENS_OUT_PER_CALL

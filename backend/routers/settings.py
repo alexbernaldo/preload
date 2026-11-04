@@ -18,7 +18,9 @@ def _get_settings_payload() -> Settings:
     cur = gs.current()
     raw_key = cur.get("OPENROUTER_API_KEY", "")
     has_key = bool(raw_key.strip())
-    masked = gs.mask(raw_key) if has_key else None
+    presentacion = gs.get("PRESENTATION_MODE").strip().lower() in ("1", "true", "si", "sí", "on")
+    # En modo presentación ni la máscara de la clave ni la ruta de la carpeta de datos (con el usuario del sistema) salen del servidor.
+    masked = gs.mask(raw_key) if has_key and not presentacion else None
     
     roles = ModelRoles(
         juez=cur.get("LLM_MODEL"),
@@ -44,7 +46,8 @@ def _get_settings_payload() -> Settings:
         clave_mascara=masked,
         modelos=roles,
         limites=limits,
-        carpeta_datos=data_dir,
+        carpeta_datos=None if presentacion else data_dir,
+        modo_presentacion=presentacion,
         modelos_inexistentes=(models_check.missing_models() if gs.get("LLM_PROVIDER").strip().lower() == "openrouter" else []),
     )
 
@@ -75,6 +78,8 @@ def put_settings(body: SettingsUpdate) -> Settings:
             to_save["ENGINE_MODEL_CLAUDE"] = m.claude
         if m.perplexity:
             to_save["ENGINE_MODEL_PERPLEXITY"] = m.perplexity
+    if body.modo_presentacion is not None:
+        to_save["PRESENTATION_MODE"] = "1" if body.modo_presentacion else "0"
     if body.limites:
         lim = body.limites
         to_save["LLM_CONCURRENCY"] = str(lim.concurrencia)
@@ -98,8 +103,8 @@ def post_settings_test() -> SettingsTest:
             ok=True,
             latencia_ms=int(round(float(res.get("latency_s") or 0.0) * 1000)),
             coste_eur=round(float(coste_usd) * gs.get_float("USD_EUR"), 5) if coste_usd else 0.0,
-            gasto_clave_usd=info.get("usage"),
-            limite_clave_usd=info.get("limit"),
+            gasto_clave_usd=None if gs.get("PRESENTATION_MODE").strip() == "1" else info.get("usage"),
+            limite_clave_usd=None if gs.get("PRESENTATION_MODE").strip() == "1" else info.get("limit"),
             mensaje=f"Conexión con OpenRouter correcta (modelo {res.get('model') or model}).",
         )
     except Exception as exc:

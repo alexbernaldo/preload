@@ -12,6 +12,13 @@ import requests
 
 from geo.settings import get, get_float
 
+try:  # usa el almacén de certificados del sistema (redes con inspección TLS); sin el paquete se usa el de certifi
+    import truststore
+
+    truststore.inject_into_ssl()
+except Exception:  # noqa: BLE001 - es opcional
+    pass
+
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 APP_TITLE = "Preload"
 
@@ -286,9 +293,15 @@ def list_models(force: bool = False) -> list[dict]:
             price_out_per_m = float(pout) * 1_000_000 if pout is not None else 0.0
         except (TypeError, ValueError):
             price_out_per_m = 0.0
+        try:
+            web = pricing.get("web_search")
+            web_usd = float(web) if web not in (None, "") else None
+        except (TypeError, ValueError):
+            web_usd = None
         out.append(
             {
                 "id": m.get("id"),
+                "web_search_usd": web_usd,
                 "name": m.get("name") or m.get("id"),
                 "price_in_per_m": price_in_per_m,
                 "price_out_per_m": price_out_per_m,
@@ -319,6 +332,18 @@ def model_price(model_id: str) -> tuple[float, float] | None:
     for m in models:
         if m.get("id") == model_id:
             return (m["price_in_per_m"] / 1_000_000.0, m["price_out_per_m"] / 1_000_000.0)
+    return None
+
+
+def web_search_price(model_id: str) -> float | None:
+    """Precio en USD de una búsqueda web del modelo según el catálogo (`pricing.web_search`); `None` si no consta.
+    Como `model_price`, no sale a la red: usa el catálogo ya descargado."""
+    models = cached_models()
+    if models is None:
+        return None
+    for m in models:
+        if m.get("id") == model_id:
+            return m.get("web_search_usd")
     return None
 
 

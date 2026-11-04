@@ -1377,11 +1377,16 @@ export interface components {
             clave_mascara?: string | null;
             modelos: components["schemas"]["ModelRoles"];
             limites: components["schemas"]["Limits"];
-            carpeta_datos: string;
-            modelos_inexistentes?: string[];
+            /** @description Oculta (null) en modo presentación. */
+            carpeta_datos?: string | null;
+            /** @description null si no se pudo consultar el catálogo de OpenRouter (modelos sin validar). */
+            modelos_inexistentes?: string[] | null;
+            /** @description Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas. */
+            modo_presentacion?: boolean;
         };
         SettingsUpdate: {
             clave?: string;
+            modo_presentacion?: boolean;
             modelos?: components["schemas"]["ModelRoles"];
             limites?: components["schemas"]["Limits"];
         };
