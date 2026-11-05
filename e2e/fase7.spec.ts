@@ -11,7 +11,7 @@ async function foto(page: Page, nombre: string) {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(500)
   mkdirSync(OUT, { recursive: true })
-  await page.screenshot({ path: join(OUT, `${nombre}.png`), fullPage: true })
+  await page.screenshot({ animations: 'disabled', path: join(OUT, `${nombre}.png`), fullPage: true })
 }
 
 test('prospecto: paso 3 editable y sin 409', async ({ page, request }) => {

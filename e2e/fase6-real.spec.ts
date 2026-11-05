@@ -18,7 +18,7 @@ async function foto(page: Page, nombre: string) {
   await page.waitForLoadState('networkidle')
   await page.waitForTimeout(700)
   mkdirSync(OUT, { recursive: true })
-  await page.screenshot({ path: join(OUT, `${String(++n).padStart(2, '0')}-${nombre}.png`), fullPage: true })
+  await page.screenshot({ animations: 'disabled', path: join(OUT, `${String(++n).padStart(2, '0')}-${nombre}.png`), fullPage: true })
 }
 
 test.skip(!process.env.FASE6, 'solo con FASE6=1')

@@ -13,6 +13,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.BASE_URL || 'http://127.0.0.1:8000',
     trace: 'on-first-retry',
+    // Las capturas no se toman a mitad de una animación de entrada: movimiento reducido (la app lo respeta) y animaciones desactivadas al capturar
+    reducedMotion: 'reduce',
   },
   projects: [
     {

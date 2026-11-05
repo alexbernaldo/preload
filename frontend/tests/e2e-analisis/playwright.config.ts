@@ -11,6 +11,7 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:5175',
     headless: true,
+    reducedMotion: 'reduce', // sin animaciones de entrada al capturar
     // Opcional: `PW_CHROMIUM=/ruta/al/chrome-headless-shell` si la versión descargada no coincide con la de @playwright/test.
     launchOptions: chromium ? { executablePath: chromium } : {},
   },

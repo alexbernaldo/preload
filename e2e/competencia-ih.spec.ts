@@ -12,11 +12,14 @@ for (const ancho of [1280, 820]) {
     await page.setViewportSize({ width: ancho, height: 900 })
     await page.goto(`/proyectos/${ID}/competencia`)
     await expect(page.getByRole('heading', { name: 'Marcas recomendadas que no estás monitorizando' })).toBeVisible({ timeout: 30000 })
+    await expect(page.locator('table.tabla-descubiertas tbody tr').first()).toBeVisible()
     await page.waitForLoadState('networkidle')
+    // la pantalla ya no está en mitad de la animación de entrada: todo opaco y sin animaciones en curso
+    await expect.poll(() => page.evaluate(() => Array.from(document.querySelectorAll('.main > *')).every((e) => getComputedStyle(e).opacity === '1' && e.getAnimations().length === 0))).toBe(true)
     mkdirSync(OUT, { recursive: true })
-    await page.screenshot({ path: join(OUT, `competencia-${ancho}-completa.png`), fullPage: true })
-    await page.locator('#marcas-recomendadas').screenshot({ path: join(OUT, `competencia-${ancho}-tabla.png`) })
-    await page.locator('section, div').filter({ has: page.getByTestId('resumen-descubiertas') }).first().screenshot({ path: join(OUT, `competencia-${ancho}-discrepancias.png`) })
+    await page.screenshot({ animations: 'disabled', path: join(OUT, `competencia-${ancho}-completa.png`), fullPage: true })
+    await page.locator('#marcas-recomendadas').screenshot({ animations: 'disabled', path: join(OUT, `competencia-${ancho}-tabla.png`) })
+    await page.locator('section, div').filter({ has: page.getByTestId('resumen-descubiertas') }).first().screenshot({ animations: 'disabled', path: join(OUT, `competencia-${ancho}-discrepancias.png`) })
 
     // 1. discrepancias: resumen filtrado y nada de la lista heurística
     const resumen = page.getByTestId('resumen-descubiertas')

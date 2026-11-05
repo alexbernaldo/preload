@@ -27,7 +27,7 @@ async function ver(page: Page, proyecto: string, pantalla: string, ruido: { cons
   await page.waitForTimeout(900)
   mkdirSync(join(CAPTURAS, proyecto), { recursive: true })
   const captura = `${proyecto}/${String(informe.filter((h) => h.proyecto === proyecto).length + 1).padStart(2, '0')}-${pantalla}.png`
-  await page.screenshot({ path: join(CAPTURAS, captura), fullPage: true })
+  await page.screenshot({ animations: 'disabled', path: join(CAPTURAS, captura), fullPage: true })
   const datos = await page.evaluate(() => {
     const texto = document.body.innerText
     const truncados = [...document.querySelectorAll<HTMLElement>('body *')]
