@@ -2683,6 +2683,8 @@ components:
                 type: array
                 items:
                   type: string
+              institucion_publica:
+                type: boolean
             required:
             - nombre
             - apariciones

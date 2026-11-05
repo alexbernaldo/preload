@@ -7,8 +7,8 @@ import { Button, Checkbox, Chip, CheckpointBar, DataTable, EmptyState, ErrorStat
 import { useApproveCheckpoint, useRecompute } from '@/features/data/checkpoints'
 import { isNotReady, pct, ROLES_MARCA } from '@/features/data/common'
 import { RecalcConfirm } from '@/features/data/RecalcConfirm'
-import { useMarket, useSaveMarket } from './api'
-import { DescubiertasPanel } from './DescubiertasPanel'
+import { useDiscovered, useMarket, useSaveMarket } from './api'
+import { DescubiertasPanel, resumenDescubiertas } from './DescubiertasPanel'
 
 type Marca = ContrasteMercado['marcas'][number]
 type Rol = Marca['rol']
@@ -21,6 +21,8 @@ function Editor({ id, inicial, aprobado, prospecto }: { id: string; inicial: Con
   const guardar = useSaveMarket(id)
   const aprobar = useApproveCheckpoint(id)
   const recalcular = useRecompute(id)
+  const descubiertas = useDiscovered(id)
+  const resumen = descubiertas.data ? resumenDescubiertas(descubiertas.data.candidatas) : null  // la lista ya filtrada por el modelo, no la heurística
   const sucio = useMemo(() => JSON.stringify(borrador) !== JSON.stringify(inicial), [borrador, inicial])
 
   const cambiar = (nombre: string, parche: Partial<Marca>) =>
@@ -52,10 +54,11 @@ function Editor({ id, inicial, aprobado, prospecto }: { id: string; inicial: Con
 
   return (
     <>
-      {inicial.discrepancias_brief.length > 0 && (
+      {(inicial.discrepancias_brief.length > 0 || resumen) && (
         <Panel title={prospecto ? 'Discrepancias entre la ficha y los datos' : 'Discrepancias entre el brief y los datos'}>
           <ul>
             {inicial.discrepancias_brief.map((d) => <li key={d}>{d}</li>)}
+            {resumen && <li data-testid="resumen-descubiertas">{resumen} <a href="#marcas-recomendadas">Ver la tabla de marcas recomendadas</a></li>}
           </ul>
         </Panel>
       )}

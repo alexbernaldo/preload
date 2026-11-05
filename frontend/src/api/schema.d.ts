@@ -1095,6 +1095,7 @@ export interface components {
                 motores: string[];
                 dominio?: string | null;
                 evidencia_ids: string[];
+                institucion_publica?: boolean;
             }[];
             aviso?: string | null;
         };

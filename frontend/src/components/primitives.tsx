@@ -104,13 +104,14 @@ export function Select({ value, onValueChange, options, placeholder, ariaLabel }
   )
 }
 
-export function Checkbox({ checked, onCheckedChange, label, disabled }: { checked: boolean; onCheckedChange: (c: boolean) => void; label: string; disabled?: boolean }) {
+/** `ocultarEtiqueta`: el texto queda solo para lectores de pantalla (casillas dentro de tablas). */
+export function Checkbox({ checked, onCheckedChange, label, disabled, ocultarEtiqueta }: { checked: boolean; onCheckedChange: (c: boolean) => void; label: string; disabled?: boolean; ocultarEtiqueta?: boolean }) {
   return (
     <label className="check">
       <RCheckbox.Root className="check-box" checked={checked} disabled={disabled} onCheckedChange={(c) => onCheckedChange(c === true)}>
         <RCheckbox.Indicator><Check size={12} strokeWidth={2.5} aria-hidden /></RCheckbox.Indicator>
       </RCheckbox.Root>
-      <span>{label}</span>
+      <span className={ocultarEtiqueta ? 'visually-hidden' : undefined}>{label}</span>
     </label>
   )
 }

@@ -114,7 +114,9 @@ def get_market(store: ProjectStore, pid: str) -> dict[str, Any]:
     out = mc.model_dump(mode="json")
     for m in out["marcas"]:
         m["excluida"] = m["nombre"] in excl
-    out["candidatas_no_catalogadas"] = _candidatas(store, pid)
+    # La lista heurística sin filtrar no sale de la API: la tabla de Competencia usa /market/discovered (filtrada por el modelo)
+    out["candidatas_no_catalogadas"] = []
+    out["discrepancias_brief"] = [d for d in out["discrepancias_brief"] if "marcas candidatas fuera de catálogo" not in d]
     if store.require(pid).get("tipo") == "prospecto":  # sin brief: el contraste es entre la ficha y los datos
         out["discrepancias_brief"] = [_a_ficha(d) for d in out["discrepancias_brief"]]
         for m in out["marcas"]:
@@ -158,7 +160,10 @@ def get_discovered(store: ProjectStore, pid: str) -> dict[str, Any]:
     # Una sola llamada barata (modelo del juez, cacheada) que deja solo marcas reales; si falla, la lista automática con un aviso
     candidatas, aviso = descubrir_filtrado(ej, load_marcas(marcas_csv), excluir=excluir, sector=sector_granular(ficha) if ficha else "",
                                            provider=estimates.effective_provider(store, pid))
-    return {"candidatas": [{**c, "dominio": c["dominio"] or None} for c in candidatas], "aviso": aviso}
+    from geo.findings import es_institucion_publica
+
+    return {"candidatas": [{**c, "dominio": c["dominio"] or None, "institucion_publica": es_institucion_publica(c["nombre"])} for c in candidatas],
+            "aviso": aviso}
 
 
 def add_discovered(store: ProjectStore, pid: str, nombres: list[str]) -> dict[str, Any]:

@@ -210,7 +210,8 @@ def build_market(
         )
 
     # 4. Candidatos no catalogados (Nivel 3)
-    candidatos_nuevos = discover_uncataloged_brands(ejecuciones, marcas)
+    # Fuera del kit esta lista heurística no se muestra: Competencia usa la lista filtrada por el modelo (descubrimiento de competidores)
+    candidatos_nuevos = discover_uncataloged_brands(ejecuciones, marcas) if es_caso_del_kit(ficha) else []
     if candidatos_nuevos:
         discrepancias.append(
             f"Se han detectado {len(candidatos_nuevos)} marcas candidatas fuera de catálogo: "

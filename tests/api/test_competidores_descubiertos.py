@@ -83,3 +83,27 @@ def test_si_falla_el_modelo_la_api_avisa_y_devuelve_la_lista_automatica(client, 
     monkeypatch.setenv("FAKE_OR_FAIL", "402")
     r = client.get(f"/api/projects/{pid}/market/discovered").json()
     assert r["aviso"] and r["candidatas"]
+
+
+def test_las_instituciones_publicas_se_marcan_como_alternativas(client, fake_openrouter):
+    pid = _proyecto_con_estudio(client)
+    cand = {c["nombre"]: c for c in client.get(f"/api/projects/{pid}/market/discovered").json()["candidatas"]}
+    assert cand["TEC School of English"]["institucion_publica"] is False
+    publicas = [n for n, c in cand.items() if c["institucion_publica"]]
+    assert all("oficial" in n.lower() or "universidad" in n.lower() for n in publicas)
+
+
+def test_el_mercado_no_expone_la_lista_heuristica_sin_filtrar(client, fake_openrouter):
+    import json
+
+    pid = _proyecto_con_estudio(client)
+    run = deps._store.run_dir(pid)
+    run.mkdir(parents=True, exist_ok=True)
+    sucio = {"marcas": [{"nombre": "Academia Lingua Turia", "rol": "marca_brief", "declarada_en_brief": True, "detectada_en_datos": False, "tasa_aparicion_espontanea": 0.0}],
+             "no_declaradas_relevantes": [], "aprobado_por_humano": False,
+             "discrepancias_brief": ["El líder real es X.", "Se han detectado 594 marcas candidatas fuera de catálogo: A favor, Ambiente, Atención al cliente."]}
+    (run / "market.json").write_text(json.dumps(sucio, ensure_ascii=False), encoding="utf-8")
+    (run / "market_extra.json").write_text(json.dumps({"candidatas": ["A favor", "Ambiente"]}), encoding="utf-8")
+    deps._store.patch_state(pid, steps={"market": "done"})
+    m = client.get(f"/api/projects/{pid}/market").json()
+    assert m["discrepancias_brief"] == ["El líder real es X."] and m["candidatas_no_catalogadas"] == []

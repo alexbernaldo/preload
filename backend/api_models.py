@@ -485,6 +485,7 @@ class DiscoveredBrand(BaseModel):
     motores: list[str]
     dominio: str | None = None
     evidencia_ids: list[str]
+    institucion_publica: bool = False  # escuela oficial, universidad…: alternativa que la IA recomienda, no competidor
 
 
 class DiscoveredBrands(BaseModel):

@@ -74,6 +74,9 @@ def test_en_prospecto_la_competencia_habla_de_ficha_y_no_de_brief(client, fake_o
     pid = _prospecto_completo(client)
     mercado = client.get(f"/api/projects/{pid}/market").json()
     assert mercado["discrepancias_brief"] and not any("el brief" in d for d in mercado["discrepancias_brief"]), mercado["discrepancias_brief"]
+    # la lista heurística sin filtrar no sale en ningún sitio: ni en el texto ni en el campo de candidatas
+    assert not any("marcas candidatas fuera de catálogo" in d for d in mercado["discrepancias_brief"])
+    assert mercado["candidatas_no_catalogadas"] == []
 
 
 def test_la_nota_metodologica_cuadra_la_base_de_ejecuciones(client, fake_openrouter):
