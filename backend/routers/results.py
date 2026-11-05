@@ -185,9 +185,8 @@ def post_projects_id_proposal_regenerate(
     body: dict[str, Any] | None = None,
     runner: JobRunner = Depends(get_runner),
 ) -> Any:
-    seccion = body.get("seccion") if body else None
     confirmo = bool(body.get("confirmo_coste", False)) if body else False
-    return runner.launch(id, "regenerate", seccion=seccion, confirmo_coste=confirmo)
+    return runner.launch(id, "regenerate", confirmo_coste=confirmo)
 
 
 @router.get("/projects/{id}/quality", response_model=Quality, summary="Validación del juez, discrepancias y aprobaciones")
