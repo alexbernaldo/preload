@@ -23,7 +23,7 @@ export default function AjustesPage() {
   const [claude, setClaude] = useState('')
   const [perplexity, setPerplexity] = useState('')
   const [busqueda, setBusqueda] = useState<Record<string, string>>({})
-  const [agencia, setAgencia] = useState('reload.')
+  const [agencia, setAgencia] = useState('Reload')
   const [consultor, setConsultor] = useState('')
 
   // Límites
@@ -53,7 +53,7 @@ export default function AjustesPage() {
         setClaude(settings.modelos.claude || '')
         setPerplexity(settings.modelos.perplexity || '')
         setBusqueda(settings.busqueda ?? {})
-        setAgencia(settings.agencia ?? 'reload.')
+        setAgencia(settings.agencia ?? 'Reload')
         setConsultor(settings.consultor ?? '')
       }
       if (settings.limites) {
@@ -303,7 +303,7 @@ export default function AjustesPage() {
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1">
             <label className="text-xs font-medium" htmlFor="nombre-agencia">Nombre de la agencia</label>
-            <Input id="nombre-agencia" value={agencia} onChange={(e) => setAgencia(e.target.value)} placeholder="reload." className="text-xs" />
+            <Input id="nombre-agencia" value={agencia} onChange={(e) => setAgencia(e.target.value)} placeholder="Reload" className="text-xs" />
           </div>
           <div className="grid gap-1">
             <label className="text-xs font-medium" htmlFor="nombre-consultor">Nombre del consultor</label>

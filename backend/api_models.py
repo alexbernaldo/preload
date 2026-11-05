@@ -598,7 +598,7 @@ class Settings(BaseModel):
     modelos_inexistentes: list[str] | None = None
     modo_presentacion: bool = False
     busqueda: dict[str, str] | None = None  # búsqueda web por motor (chatgpt, gemini, claude, perplexity)
-    agencia: str = "reload."  # firma del correo comercial del modo prospecto
+    agencia: str = "Reload"  # firma del correo comercial del modo prospecto
     consultor: str = ""
 
 

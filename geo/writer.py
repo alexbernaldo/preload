@@ -952,10 +952,12 @@ def write_prospect(
     # Correo comercial entre 120 y 180 palabras, profesional y sin promesas; lo firman la agencia y el consultor de Ajustes
     from geo.settings import get as _ajuste
 
-    agencia_txt = (_ajuste("AGENCY_NAME") or "reload.").strip()
+    agencia_txt = (_ajuste("AGENCY_NAME") or "Reload").strip()
     consultor_txt = (_ajuste("CONSULTANT_NAME") or "").strip()
-    # «Les escribe Equipo GEO de reload.»: si el nombre ya acaba en punto no se duplica, y nunca queda a mitad de frase
+    # «Les escribe el equipo GEO de Reload.»: con artículo si el nombre empieza por «Equipo»
     remitente_txt = consultor_txt or f"el equipo de {agencia_txt}"
+    if remitente_txt.lower().startswith("equipo "):
+        remitente_txt = "el " + remitente_txt[0].lower() + remitente_txt[1:]
     remitente_txt = remitente_txt if remitente_txt.endswith(".") else remitente_txt + "."
     correo_mock = (
         f"**Asunto:** Auditoría de visibilidad de {marca} en ChatGPT, Gemini, Perplexity y Claude\n\n"

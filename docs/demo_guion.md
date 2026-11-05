@@ -1,6 +1,6 @@
 # 🎙️ Guion de Demostración en Vivo (5 minutos) · Preload
 
-**Reto `reload. × UFV-EPS`** · Duración total: **5:00 min**
+**Reto `Reload × UFV-EPS`** · Duración total: **5:00 min**
 **Plataforma:** Aplicación Web React + FastAPI (`make app`)
 
 ---

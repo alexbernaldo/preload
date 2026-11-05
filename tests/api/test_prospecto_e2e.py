@@ -62,10 +62,10 @@ def test_ajustes_de_agencia_y_consultor(client, monkeypatch, tmp_path):
     import geo.settings as gs
 
     monkeypatch.setattr(gs, "ENV_PATH", tmp_path / ".env")  # nunca el .env real
-    monkeypatch.setenv("AGENCY_NAME", "reload.")
+    monkeypatch.setenv("AGENCY_NAME", "Reload")
     monkeypatch.setenv("CONSULTANT_NAME", "")
     s = client.get("/api/settings").json()
-    assert s["agencia"] == "reload." and s["consultor"] == ""
+    assert s["agencia"] == "Reload" and s["consultor"] == ""
     r = client.put("/api/settings", json={"agencia": "Agencia Faro", "consultor": "Ana Ruiz"})
     assert r.status_code == 200 and (r.json()["agencia"], r.json()["consultor"]) == ("Agencia Faro", "Ana Ruiz")
 
@@ -96,12 +96,11 @@ def test_desglose_de_la_base_de_international_house():
     assert "80 espontáneas" in t and "112 asistidas" in t and "64 nombran a International House Madrid" in t and "las otras 48" in t
 
 
-def test_la_agencia_no_queda_a_mitad_de_frase_en_el_correo(client, fake_openrouter, monkeypatch):
-    import re
-
-    monkeypatch.setenv("AGENCY_NAME", "reload.")
-    monkeypatch.setenv("CONSULTANT_NAME", "Equipo GEO de reload.")
+def test_el_correo_se_presenta_como_el_equipo_de_reload_y_firma_sin_punto(client, fake_openrouter, monkeypatch):
+    monkeypatch.setenv("AGENCY_NAME", "Reload")
+    monkeypatch.setenv("CONSULTANT_NAME", "Equipo GEO de Reload")
     pid = _prospecto_completo(client)
     cuerpo = client.get(f"/api/projects/{pid}/proposal").json()["correo"]["cuerpo"]
-    assert not re.search(r"reload\.\s+[a-záéíóúñ]", cuerpo), cuerpo  # el punto de «reload.» no cierra una frase que sigue en minúscula
-    assert cuerpo.rstrip().endswith("Equipo GEO de reload.") and cuerpo.count("reload.") <= 2
+    assert cuerpo.startswith("Les escribe el equipo GEO de Reload.")  # con artículo
+    assert cuerpo.rstrip().endswith("Un saludo,\nEquipo GEO de Reload")  # firma sin repetir la agencia
+    assert cuerpo.lower().count("reload") == 2  # presentación y firma, nada más

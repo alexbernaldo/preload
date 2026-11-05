@@ -193,6 +193,11 @@ def _gen_writer_prospect(payload: dict) -> dict:
         "en una reunión breve esta semana. Quedamos a su disposición para cualquier duda sobre el método o los datos."
     )
     firma = payload.get("firma") or {}
+    consultor, agencia = str(firma.get("consultor") or ""), str(firma.get("agencia") or "Reload")
+    quien = consultor or f"el equipo de {agencia}"
+    if quien.lower().startswith("equipo "):
+        quien = "el " + quien[0].lower() + quien[1:]
+    cuerpo = f"Les escribe {quien}. " + cuerpo
     if firma.get("consultor"):
         cuerpo += f"{chr(10)}{chr(10)}Un saludo,{chr(10)}{firma['consultor']}"
         if str(firma.get("agencia", "")).lower() not in str(firma["consultor"]).lower():
