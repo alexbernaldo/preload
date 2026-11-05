@@ -9,7 +9,7 @@ from typing import Any, Sequence
 import pandas as pd
 from pydantic import BaseModel
 
-from geo.config import LLM_MODEL_WRITER, LLM_PROVIDER, PROMPTS_DIR
+from geo.config import LLM_MODEL_WRITER, LLM_PROVIDER, PROMPTS_DIR, SCORE_WEIGHTS
 from geo.prompts_select import is_kit_study, load_prompt
 from geo.findings import generate_findings
 from geo.llm import complete_json, get_llm_stats, resolve_model
@@ -1035,7 +1035,10 @@ def write_prospect(
         nota_metodologica = (
             f"Esta auditoría de captación para **{marca}** se ha generado sin brief interno, a partir de los datos básicos de la marca "
             f"(dominio, sector y ciudad) y de las respuestas reales de los asistentes de IA. "
-            f"El estudio reúne {n_total} ejecuciones{_desglose_ejecuciones(n_total, n_esp, n_asis_marca, marca)}."
+            f"El estudio reúne {n_total} ejecuciones{_desglose_ejecuciones(n_total, n_esp, n_asis_marca, marca)}. "
+            f"El «score» es un índice de 0 a 100 que calcula el código a partir de esas respuestas: suma la aparición de la marca "
+            f"(hasta {SCORE_WEIGHTS['aparicion']} puntos), su posición en la respuesta (hasta {SCORE_WEIGHTS['posicion']}), "
+            f"la fuerza de la recomendación (hasta {SCORE_WEIGHTS['fuerza']}) y la calidad de las fuentes citadas (hasta {SCORE_WEIGHTS['fuente']})."
         )
 
     secciones = {

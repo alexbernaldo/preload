@@ -123,7 +123,7 @@ async function escribir(texto) {
   for (const c of texto) {
     if (c === '\n') await page.keyboard.press('Enter')
     else await page.keyboard.type(c)
-    await dormir(azar(0.06, 0.14))
+    await dormir(azar(0.035, 0.085))
   }
 }
 async function rellenar(loc, texto) {
@@ -132,7 +132,22 @@ async function rellenar(loc, texto) {
   await escribir(texto)
 }
 const esperarPantalla = async () => { await page.waitForLoadState('networkidle'); await dormir(0.45) }
-const cue = (texto) => cues.push({ t: Number(tiempo().toFixed(2)), texto })
+const verificaciones = []
+// Cada cifra del subtítulo debe estar en la pantalla en el instante en que entra (admite el redondeo: «21 %» ↔ «21,3 %»)
+const cue = (texto) => {
+  cues.push({ t: Number(tiempo().toFixed(2)), texto })
+  const nums = [...texto.matchAll(/(?<![\d,.])(\d+(?:,\d+)?)(?![\d,])/g)].map((m) => m[1]).filter((n) => Number(n.replace(',', '.')) >= 10 || n.includes(','))
+  verificaciones.push(page.evaluate(() => document.body.innerText.replace(/\u00a0/g, ' ')).then((txt) => ({ texto: texto.slice(0, 50),
+    faltan: nums.filter((n) => !new RegExp('(?<![\d,.])' + n.replace(',', '[,.]') + '(?:[,.]\d+)?(?!\d)').test(txt)) })))
+}
+// Esperas largas de una llamada a la IA: el montaje conserva el principio y recorta el resto
+const esperas = []
+async function esperando(promesa) {
+  const a = tiempo()
+  await promesa
+  const b = tiempo()
+  if (b - a > 3) esperas.push({ t0: Number(a.toFixed(2)), t1: Number(b.toFixed(2)) })
+}
 // Zoom suave 1,0→z sobre `loc` mientras dura la pausa (el montaje lo aplica en postproducción)
 async function zoom(loc, { dur = 3.2, z = 1.3, dx = 0.5, dy = 0.5 } = {}) {
   await visible(loc, 0.34)
@@ -149,6 +164,13 @@ const antes = new Set(lista.map((p) => p.id))
 if (!lista.find((p) => p.nombre === PROYECTO)) throw new Error(`Falta el proyecto «${PROYECTO}»`)
 if (!(await (await page.request.get(`${BASE}/api/settings`)).json()).modo_presentacion) throw new Error('El modo presentación no está activado')
 await orden('move 960 700 0.6')
+const idProyecto = lista.find((p) => p.nombre === PROYECTO).id
+const propuesta = await (await page.request.get(`${BASE}/api/projects/${idProyecto}/proposal`)).json()
+const sello = propuesta.sello
+if (!sello.aprobado) throw new Error('El sello de la propuesta no está aprobado')
+if ((sello.incidencias ?? []).length) console.warn('AVISO: el sello tiene incidencias visibles:', JSON.stringify(sello.incidencias.map((i) => i.texto)))
+const nCifras = sello.cifras_verificadas + sello.cifras_no_trazables
+const nEjecuciones = propuesta.metadatos.ejecuciones
 
 // ---------------------------------------------------------------- captura de pantalla (ffmpeg + gdigrab, 60 fps)
 let ffmpeg = null
@@ -179,10 +201,9 @@ await pausa(1.5)
 // ================================================================== 2 · nuevo proyecto → prospecto → paso 3
 await pulsar(page.getByRole('button', { name: 'Nuevo proyecto' }))
 await esperarPantalla()
-cue('Con la marca, el sector y la ciudad, Preload propone competidores y preguntas reales. El consultor lo revisa y ve el coste antes de lanzar.')
-await pausa(1.2)
+await pausa(1.0)
 await pulsar(page.getByText('Prospecto (sin brief)'))
-await pausa(0.9)
+await pausa(0.6)
 await pulsar(page.getByRole('button', { name: 'Continuar al paso 2' }))
 await dormir(0.6)
 await rellenar(page.getByPlaceholder('Ej. Urbanika Dental'), 'International House Madrid')
@@ -190,22 +211,23 @@ await rellenar(page.getByPlaceholder('urbanikadental.example'), 'ihmadrid.com')
 await rellenar(page.getByPlaceholder('Sector de la marca'), 'academias de inglés')
 await rellenar(page.getByPlaceholder('Valencia'), 'Madrid')
 await rellenar(page.getByPlaceholder('Un competidor por línea'), 'British Council\nVaughan')
-await pausa(1.4)
+await pausa(0.8)
 await pulsar(page.getByRole('button', { name: 'Continuar al paso 3' }))
 await dormir(0.6)
 await pulsar(page.getByRole('button', { name: 'Proponer marcas' }))
-await page.getByRole('region', { name: 'Marcas del estudio' }).waitFor({ timeout: 60000 })
-await pausa(2)
-await desplazar(250, 1.4)
+await esperando(page.getByRole('region', { name: 'Marcas del estudio' }).waitFor({ timeout: 60000 }))
+cue('Con la marca, el sector y la ciudad, Preload propone competidores y preguntas reales. El consultor lo revisa y ve el coste antes de lanzar.')
+await pausa(2.6)
+await desplazar(250, 1.0)
 await pulsar(page.getByRole('button', { name: 'Proponer banco' }))
-await page.getByRole('region', { name: 'Banco de prompts' }).waitFor({ timeout: 60000 })
-await pausa(1.6)
-await desplazar(600, 2.4)
-await pausa(1.2)
+await esperando(page.getByRole('region', { name: 'Banco de prompts' }).waitFor({ timeout: 60000 }))
+await pausa(1.0)
+await desplazar(420, 1.1)
+await pausa(0.7)
 await pulsar(page.getByRole('button', { name: /Rápido/ }))
 await pulsar(page.getByRole('checkbox', { name: 'Activar ACA-LO-01' }))
 await page.getByRole('status').filter({ hasText: /consultas? · coste estimado/ }).waitFor({ timeout: 15000 })
-await zoom(page.getByRole('status').filter({ hasText: /coste estimado/ }), { dur: 3, dx: 0.3 })
+await zoom(page.getByRole('status').filter({ hasText: /coste estimado/ }), { dur: 2.8, dx: 0.3 })
 for (const p of await (await page.request.get(`${BASE}/api/projects`)).json()) { // el borrador no se lanza: se archiva sin entrar en el paso 4
   if (!antes.has(p.id)) await page.request.patch(`${BASE}/api/projects/${p.id}`, { data: { archivado: true } })
 }
@@ -219,7 +241,7 @@ await pausa(1.2)
 const lateral = (nombre) => page.getByRole('link', { name: new RegExp(`^${nombre}`) }).first()
 await pulsar(lateral('Datos del estudio'))
 await esperarPantalla()
-cue('192 respuestas reales de los cuatro asistentes, con el modelo exacto y las fuentes citadas.')
+cue(`${nEjecuciones} respuestas reales de los cuatro asistentes, con el modelo exacto y las fuentes citadas.`)
 await pausa(1.6)
 await desplazar(320, 1.9)
 await pausa(1.2)
@@ -277,7 +299,7 @@ await pausa(1.4)
 // ================================================================== 7 · propuesta
 await pulsar(lateral('Propuesta'))
 await esperarPantalla()
-cue('Propuesta lista para enviar. Un revisor comprueba que cada cifra existe en los datos: 52 de 52.')
+cue(`Propuesta lista para enviar. Un revisor comprueba que cada cifra existe en los datos: ${sello.cifras_verificadas} de ${nCifras}.`)
 await pausa(1.2)
 await zoom(page.getByText(/cifras trazables/).first(), { dur: 3.2, dx: 0.4 })
 await desplazar(560, 3)
@@ -314,5 +336,6 @@ if (ffmpeg) {
 raton.stdin.write('quit\n')
 await browser.close()
 cerrarBurbuja()
-writeFileSync(join(SALIDA, 'eventos.json'), JSON.stringify({ flash_dur: 0.4, fin, cues, zooms, burbujas }, null, 1))
+for (const v of await Promise.all(verificaciones)) console.log(v.faltan.length ? `FALTA EN PANTALLA ${JSON.stringify(v.faltan)} · ${v.texto}` : `cifras en pantalla ✓ · ${v.texto}`)
+writeFileSync(join(SALIDA, 'eventos.json'), JSON.stringify({ flash_dur: 0.4, fin, cues, zooms, burbujas, esperas }, null, 1))
 console.log(`listo en ${fin.toFixed(1)} s · ${cues.length} subtítulos · ${zooms.length} zooms · ${burbujas.length} vistas previas de enlace`, ENSAYO ? '(ensayo, sin vídeo)' : RAW)

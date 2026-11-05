@@ -94,13 +94,58 @@ def marca(s: float) -> str:
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 
+CONSERVAR_INICIO = 1.5  # de cada espera larga de la IA se conserva el principio (con el indicador de carga) y se corta el resto
+CONSERVAR_FINAL = 0.3
+
+
+def cortes_de_esperas(esperas: list[dict]) -> list[tuple[float, float]]:
+    """Intervalos (reloj del guion) que se eliminan del montaje."""
+    return [(e["t0"] + CONSERVAR_INICIO, e["t1"] - CONSERVAR_FINAL) for e in esperas if e["t1"] - e["t0"] - CONSERVAR_INICIO - CONSERVAR_FINAL > 0.5]
+
+
+def reloj(t: float, cortes: list[tuple[float, float]]) -> float:
+    """Instante del reloj del guion en el montaje ya recortado."""
+    return t - sum(min(max(t - a, 0.0), b - a) for a, b in cortes)
+
+
+def recortar_eventos(ev: dict, cortes: list[tuple[float, float]]) -> dict:
+    r = lambda t: round(reloj(t, cortes), 3)
+    return {**ev, "fin": r(ev["fin"]),
+            "cues": [{**c, "t": r(c["t"])} for c in ev["cues"]],
+            "zooms": [{**z, "t0": r(z["t0"]), "t1": r(z["t1"])} for z in ev["zooms"]],
+            "burbujas": [{**b, "t0": r(b["t0"]), "t1": r(b["t1"])} for b in ev.get("burbujas", [])]}
+
+
+def grafo(cortes: list[tuple[float, float]], inicio: float, cadena: str, extra: str = "") -> list[str]:
+    """Argumentos de ffmpeg: recorta las esperas (trim + concat) y aplica `cadena` al resultado."""
+    if not cortes:
+        return ["-vf", cadena + extra]
+    tramos, previo = [], 0.0
+    for a, b in cortes:  # tiempos relativos al inicio del montaje (los del guion menos el margen del destello)
+        tramos.append((previo, a - MARGEN_DESTELLO))
+        previo = b - MARGEN_DESTELLO
+    tramos.append((previo, None))
+    n = len(tramos)
+    partes = [f"[0:v]split={n}" + "".join(f"[s{i}]" for i in range(n))]
+    for i, (a, b) in enumerate(tramos):
+        fin = f":end={b:.3f}" if b is not None else ""
+        partes.append(f"[s{i}]trim=start={a:.3f}{fin},setpts=PTS-STARTPTS[v{i}]")
+    partes.append("".join(f"[v{i}]" for i in range(n)) + f"concat=n={n}:v=1:a=0[cortado]")
+    partes.append(f"[cortado]{cadena}{extra}[salida]")
+    return ["-filter_complex", ";".join(partes), "-map", "[salida]"]
+
+
 def main() -> None:
     carpeta = Path(sys.argv[1]).resolve()
     raw, ev = carpeta / "captura_raw.mp4", json.loads((carpeta / "eventos.json").read_text(encoding="utf-8"))
     ini_destello, fin_destello = detectar_destello(raw, carpeta)
+    cortes = cortes_de_esperas(ev.get("esperas", []))
+    recortado = sum(b - a for a, b in cortes)
+    ev = recortar_eventos(ev, cortes)
+    print(f"esperas recortadas: {len(cortes)} · {recortado:.1f} s eliminados")
     print(f"destello: {ini_destello:.3f}–{fin_destello:.3f} s (duración {fin_destello - ini_destello + 1/60:.2f} s; esperado {ev['flash_dur']})")
     inicio = ini_destello + MARGEN_DESTELLO  # instante del vídeo en el que empieza el montaje
-    duracion = ev["fin"] - MARGEN_DESTELLO
+    duracion = ev["fin"] + recortado - MARGEN_DESTELLO
     escribir_srt(ev["cues"], ev["fin"], MARGEN_DESTELLO, carpeta / "demo_preload.srt")
     zoom = filtro_zoom(ev["zooms"], MARGEN_DESTELLO)
     burbujas = filtro_burbujas(ev.get("burbujas", []), MARGEN_DESTELLO)
@@ -108,11 +153,11 @@ def main() -> None:
         zoom = f"{burbujas},{zoom}"
     comunes = ["-y", "-loglevel", "error", "-ss", f"{inicio:.3f}", "-t", f"{duracion:.3f}", "-i", str(raw)]
     codec = ["-r", "60", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
-    subprocess.run([FF, *comunes, "-vf", zoom, *codec, "demo_preload.mp4"], cwd=carpeta, check=True)
+    subprocess.run([FF, *comunes, *grafo(cortes, inicio, zoom), *codec, "demo_preload.mp4"], cwd=carpeta, check=True)
     # franja negra semitransparente (BorderStyle=3 dibuja el recuadro con OutlineColour) y texto blanco limpio, sin contorno grueso
     estilo = ("FontName=Arial,FontSize=9,PrimaryColour=&H00FFFFFF&,OutlineColour=&H8C000000&,BorderStyle=3,Outline=4,Shadow=0,"
               "MarginV=10,Alignment=2")
-    subprocess.run([FF, *comunes, "-vf", f"{zoom},subtitles=demo_preload.srt:force_style='{estilo}'", *codec, "demo_preload_subtitulado.mp4"],
+    subprocess.run([FF, *comunes, *grafo(cortes, inicio, zoom, f",subtitles=demo_preload.srt:force_style='{estilo}'"), *codec, "demo_preload_subtitulado.mp4"],
                    cwd=carpeta, check=True)
     print("listo:", *sorted(p.name for p in carpeta.iterdir() if p.suffix in (".mp4", ".srt")))
 
