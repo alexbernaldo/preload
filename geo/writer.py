@@ -60,14 +60,14 @@ def _frente_al_lider(lider: str, ap_lider: float, sc_lider: float) -> str:
     """Comparación con el líder; si ninguna marca aparece no hay líder y se dice."""
     if not lider:
         return "sin que ninguna de las marcas monitorizadas aparezca en las respuestas de los asistentes"
-    return f"frente al líder {lider} ({ap_lider:.1f} % de aparición y score {sc_lider:.2f})"
+    return f"frente al líder {lider} ({redondear(ap_lider, 1):.1f} % de aparición y score {redondear(sc_lider, 2):.2f})"
 
 
 def _frase_lider_mercado(lider: str, ap_lider: float, sc_lider: float) -> str:
     if not lider:
         return "El análisis competitivo no identifica líder: ninguna de las marcas monitorizadas aparece en las respuestas de los asistentes."
     return (f"El análisis competitivo confirma que el líder del mercado en visibilidad en IA es {lider} "
-            f"con un {ap_lider:.1f} % de aparición espontánea y un score de {sc_lider:.2f}.")
+            f"con un {redondear(ap_lider, 1):.1f} % de aparición espontánea y un score de {redondear(sc_lider, 2):.2f}.")
 
 def _df_to_markdown_table(df: pd.DataFrame, columns: list[tuple[str, str]]) -> str:
     """Convierte un DataFrame en una tabla Markdown limpia usando la lista `(col_name, header_label)`."""
@@ -87,9 +87,9 @@ def _df_to_markdown_table(df: pd.DataFrame, columns: list[tuple[str, str]]) -> s
                 cells.append("-")
             elif isinstance(val, float):
                 if col.startswith(("tasa_", "%", "pct_")):
-                    cells.append(f"{val * 100.0:.1f} %")
+                    cells.append(f"{redondear(val * 100.0, 1):.1f} %")
                 else:
-                    cells.append(f"{val:.2f}")
+                    cells.append(f"{redondear(val, 2):.2f}")
             else:
                 cells.append(str(val))
         body_lines.append("| " + " | ".join(cells) + " |")
@@ -215,7 +215,7 @@ def _build_code_tables_client(
     # Tabla de objetivos (Sección 6)
     df_obj = pd.DataFrame([o.model_dump() for o in plan.objetivos])
     df_obj["rango_objetivo"] = df_obj.apply(
-        lambda r: f"{r['valor_objetivo_min']:.1f} – {r['valor_objetivo_max']:.1f}", axis=1
+        lambda r: f"{redondear(r['valor_objetivo_min'], 1):.1f} – {redondear(r['valor_objetivo_max'], 1):.1f}", axis=1
     )
     md_obj = _df_to_markdown_table(
         df_obj,
@@ -351,10 +351,10 @@ def _generic_client_narrative(
     sector_nombre = ficha.sector or "el sector analizado"
 
     resumen = (
-        f"{marca} registra en las consultas espontáneas del estudio un {ap_esp:.1f} % de aparición "
-        f"(puesto {puesto} de {total_m}) con un Score de Citación de {sc_esp:.2f} puntos y un {rec_esp:.1f} % "
+        f"{marca} registra en las consultas espontáneas del estudio un {redondear(ap_esp, 1):.1f} % de aparición "
+        f"(puesto {puesto} de {total_m}) con un Score de Citación de {redondear(sc_esp, 2):.2f} puntos y un {redondear(rec_esp, 1):.1f} % "
         f"de recomendación activa {_frente_al_lider(lider, ap_lider, sc_lider)}. "
-        f"En menciones asistidas presenta un {neg_asis:.1f} % de menciones con advertencias y una fuerza media de {fm_asis:.2f}. "
+        f"En menciones asistidas presenta un {redondear(neg_asis, 1):.1f} % de menciones con advertencias y una fuerza media de {redondear(fm_asis, 2):.2f}. "
         f"Para corregir las brechas detectadas se propone un plan de acción de {len(plan.acciones)} iniciativas en 4 fases "
         f"con una inversión total estimada de {coste_total:,.0f} €."
     )
@@ -366,12 +366,12 @@ def _generic_client_narrative(
 
     diag_esp = (
         f"En visibilidad espontánea, donde el usuario no nombra a la marca, {marca} alcanza un Score de Citación "
-        f"de {sc_esp:.2f} sobre 100 y aparece en el {ap_esp:.1f} % de las respuestas evaluadas."
+        f"de {redondear(sc_esp, 2):.2f} sobre 100 y aparece en el {redondear(ap_esp, 1):.1f} % de las respuestas evaluadas."
     )
 
     diag_asis = (
         f"En visibilidad asistida, donde el prompt nombra expresamente a la marca, {marca} registra una fuerza "
-        f"media de {fm_asis:.2f} y un {neg_asis:.1f} % de menciones con advertencias."
+        f"media de {redondear(fm_asis, 2):.2f} y un {redondear(neg_asis, 1):.1f} % de menciones con advertencias."
     )
 
     competencia = (
@@ -461,17 +461,17 @@ def _mock_client_narrative(
             f"con 1.800 opiniones, 14 oftalmólogos y 7.500 intervenciones al año). En respuesta a la hipótesis "
             f"del cliente («con tan buenas reseñas deberíamos salir recomendados»), los datos asistidos confirman "
             f"esa fortaleza reputacional: cuando se nombra a la clínica (n=108), presenta una reputación sólida "
-            f"con solo un {neg_asis:.1f} % de menciones negativas y fuerza media de {fm_asis:.2f}, frente al "
+            f"con solo un {redondear(neg_asis, 1):.1f} % de menciones negativas y fuerza media de {redondear(fm_asis, 2):.2f}, frente al "
             f"25,9 % de Vistalia Oftalmología (n=108) y el 34,3 % de Láser Nítida (n=108); el problema no es "
             f"la reputación cuando la nombran, sino la visibilidad espontánea. En las 240 ejecuciones espontáneas "
-            f"del estudio, {marca} ocupa el puesto {puesto} de {total_m} con un Score de Citación de {sc_esp:.2f} "
-            f"puntos, un {ap_esp:.1f} % de aparición y un {rec_esp:.1f} % de recomendación activa, lejos del "
-            f"líder real del mercado ({lider}, con {ap_lider:.1f} % de aparición y score {sc_lider:.2f}).\n\n"
+            f"del estudio, {marca} ocupa el puesto {puesto} de {total_m} con un Score de Citación de {redondear(sc_esp, 2):.2f} "
+            f"puntos, un {redondear(ap_esp, 1):.1f} % de aparición y un {redondear(rec_esp, 1):.1f} % de recomendación activa, lejos del "
+            f"líder real del mercado ({lider}, con {redondear(ap_lider, 1):.1f} % de aparición y score {redondear(sc_lider, 2):.2f}).\n\n"
             f"Los datos confirman la preocupación del equipo sobre la sede abierta en 2024: en consultas sobre "
-            f"Barcelona la aparición espontánea cae al {ap_bcn:.1f} % (n=24) frente al {ap_mad:.1f} % en Madrid (n=24). "
-            f"Asimismo, la presencia se concentra en Perplexity ({ap_perp:.1f} %) y Gemini ({ap_gem:.1f} %), mientras "
-            f"que en ChatGPT ({ap_gpt:.1f} %) y Claude ({ap_cla:.1f} %) la clínica apenas es citada, y en la fase "
-            f"de Decisión del embudo desciende al {ap_dec:.1f} %.\n\n"
+            f"Barcelona la aparición espontánea cae al {redondear(ap_bcn, 1):.1f} % (n=24) frente al {redondear(ap_mad, 1):.1f} % en Madrid (n=24). "
+            f"Asimismo, la presencia se concentra en Perplexity ({redondear(ap_perp, 1):.1f} %) y Gemini ({redondear(ap_gem, 1):.1f} %), mientras "
+            f"que en ChatGPT ({redondear(ap_gpt, 1):.1f} %) y Claude ({redondear(ap_cla, 1):.1f} %) la clínica apenas es citada, y en la fase "
+            f"de Decisión del embudo desciende al {redondear(ap_dec, 1):.1f} %.\n\n"
             f"Para corregir estas brechas proponemos un plan de acción de {len(plan.acciones)} iniciativas en 4 fases "
             f"a {ficha.horizonte_meses} meses (con primeros resultados medibles en el mes 6), una inversión total de "
             f"{plan.coste_total_eur:,.0f} € (dentro de la horquilla disponible de {p_min:,.0f} € a {p_max:,.0f} €) "
@@ -494,23 +494,23 @@ def _mock_client_narrative(
         ),
         intro_diagnostico_espontaneo=(
             f"En visibilidad **espontánea** (240 ejecuciones de tipo `generico` y `ciudad`, donde el usuario no "
-            f"nombra ninguna clínica), {marca} alcanza un Score de Citación de {sc_esp:.2f} sobre 100 y aparece en "
-            f"el {ap_esp:.1f} % de las respuestas. El análisis por motor muestra una dualidad clara: en motores con "
-            f"búsqueda intensiva como Perplexity ({ap_perp:.1f} %) y Gemini ({ap_gem:.1f} %) la marca supera la "
-            f"mitad de las consultas, pero cae al {ap_gpt:.1f} % en ChatGPT y al {ap_cla:.1f} % en Claude. Por fase "
-            f"del embudo, la presencia pasa del {ap_desc:.1f} % en Descubrimiento (n=132) al {ap_dec:.1f} % en "
+            f"nombra ninguna clínica), {marca} alcanza un Score de Citación de {redondear(sc_esp, 2):.2f} sobre 100 y aparece en "
+            f"el {redondear(ap_esp, 1):.1f} % de las respuestas. El análisis por motor muestra una dualidad clara: en motores con "
+            f"búsqueda intensiva como Perplexity ({redondear(ap_perp, 1):.1f} %) y Gemini ({redondear(ap_gem, 1):.1f} %) la marca supera la "
+            f"mitad de las consultas, pero cae al {redondear(ap_gpt, 1):.1f} % en ChatGPT y al {redondear(ap_cla, 1):.1f} % en Claude. Por fase "
+            f"del embudo, la presencia pasa del {redondear(ap_desc, 1):.1f} % en Descubrimiento (n=132) al {redondear(ap_dec, 1):.1f} % en "
             f"Decisión (n=48)."
         ),
         intro_diagnostico_asistido=(
             f"En visibilidad **asistida** (384 ejecuciones del corpus donde el prompt nombra expresamente a la "
             f"marca o enfrenta un par de clínicas; n=108 para {marca}), se mide qué dicen los motores cuando ya "
             f"conocen el nombre de la clínica. Aquí {marca} muestra una reputación muy sana: fuerza media de "
-            f"{fm_asis:.2f} sobre 3 y tan solo un {neg_asis:.1f} % de menciones con advertencias, destacando de "
+            f"{redondear(fm_asis, 2):.2f} sobre 3 y tan solo un {redondear(neg_asis, 1):.1f} % de menciones con advertencias, destacando de "
             f"forma recurrente su seguimiento postoperatorio personalizado de 12 meses."
         ),
         intro_competencia=(
             f"El contraste con el mercado revela tres aprendizajes clave frente al brief inicial: (1) el líder "
-            f"real en los asistentes de IA es {lider} ({ap_lider:.1f} % de aparición espontánea y score {sc_lider:.2f}), "
+            f"real en los asistentes de IA es {lider} ({redondear(ap_lider, 1):.1f} % de aparición espontánea y score {redondear(sc_lider, 2):.2f}), "
             f"por delante de la referencia premium declarada Instituto Oftálmico Tramuntana (68,8 %, score 51,70); "
             f"(2) Vistalia Oftalmología no figuraba en el brief pero alcanza un 41,2 % de aparición espontánea "
             f"(n=240); y (3) en menciones asistidas, competidores de precio ajustado como Láser Nítida registran "
@@ -667,9 +667,9 @@ def write_client(
                 f"{narrative.resumen_ejecutivo}\n\n"
                 f"En respuesta a la hipótesis del cliente («con tan buenas reseñas deberíamos salir recomendados»), "
                 f"el estudio confirma como fortaleza (prioridad {rep_strength_h.prioridad}) que cuando se nombra a "
-                f"{ficha.marca} en asistido (n=108) su reputación es sólida ({neg_asis:.1f} % de menciones negativas "
-                f"y fuerza media de {fm_asis:.2f}, frente al 25,9 % de Vistalia Oftalmología y el 34,3 % de Láser Nítida); "
-                f"el problema es la visibilidad espontánea ({ap_esp:.1f} %, n=240)."
+                f"{ficha.marca} en asistido (n=108) su reputación es sólida ({redondear(neg_asis, 1):.1f} % de menciones negativas "
+                f"y fuerza media de {redondear(fm_asis, 2):.2f}, frente al 25,9 % de Vistalia Oftalmología y el 34,3 % de Láser Nítida); "
+                f"el problema es la visibilidad espontánea ({redondear(ap_esp, 1):.1f} %, n=240)."
             )
 
     # Construir sección 5 (Hallazgos clave) desde los objetos Hallazgo validados
@@ -966,10 +966,10 @@ def write_prospect(
         f"de IA a {sector_txt} tras analizar {n_total} ejecuciones en ChatGPT, Gemini, "
         f"Perplexity y Claude (nota: diagnóstico elaborado a partir de {'datos públicos y sintéticos del sector' if kit else 'las respuestas de los propios asistentes'}, "
         f"sin brief interno previo de {destino_txt}).\n\n"
-        f"Los resultados muestran una oportunidad muy clara para {marca}: aunque aparece en el {ap_esp:.1f} % "
+        f"Los resultados muestran una oportunidad muy clara para {marca}: aunque aparece en el {redondear(ap_esp, 1):.1f} % "
         f"de las consultas espontáneas sin marca (n={n_esp}, puesto {puesto} de {n_marcas} con un Score de Citación de "
-        f"{sc_esp:.2f} puntos), solo recibe una recomendación principal activa en el {rec_esp:.1f} % de las "
-        f"ocasiones, y en consultas asistidas presenta un {neg_asis:.1f} % de menciones con advertencias que "
+        f"{redondear(sc_esp, 2):.2f} puntos), solo recibe una recomendación principal activa en el {redondear(rec_esp, 1):.1f} % de las "
+        f"ocasiones, y en consultas asistidas presenta un {redondear(neg_asis, 1):.1f} % de menciones con advertencias que "
         f"frenan la conversión{(' frente al líder ' + lider + ' (' + format(ap_lider, '.1f') + ' % de aparición)') if lider else ''}.\n\n"
         f"Hemos preparado tres intervenciones concretas sobre datos estructurados, contenidos de decisión y "
         f"gestión de objeciones para transformar esas apariciones pasivas en {conversion_txt}. "
@@ -981,14 +981,14 @@ def write_prospect(
         f"{m} {redondear(v['tasa_aparicion'] * 100.0, 1):.1f} %" for m, v in sorted(metrics_prosp.get("por_motor_espontanea", {}).items(), key=lambda kv: -kv[1]["tasa_aparicion"])
     )
     gancho_nuevo = (
-        f"{marca} aparece solo en el {ap_esp:.1f} % de las consultas espontáneas en asistentes de IA (puesto {puesto} de {n_marcas}, n={n_esp})"
+        f"{marca} aparece solo en el {redondear(ap_esp, 1):.1f} % de las consultas espontáneas en asistentes de IA (puesto {puesto} de {n_marcas}, n={n_esp})"
         + (f": {por_motor_txt}." if por_motor_txt else ".")
     )
     mock_prosp = _ProspectNarrativeLLM(
         gancho=gancho_nuevo if not kit else (
-            f"**Gancho comercial:** {marca} ya aparece en el **{ap_esp:.1f} %** de las consultas espontáneas "
-            f"en IA (n={n_esp}, puesto {puesto} de {n_marcas} con score {sc_esp:.2f}), pero solo logra recomendación "
-            f"principal en el **{rec_esp:.1f} %** de ellas."
+            f"**Gancho comercial:** {marca} ya aparece en el **{redondear(ap_esp, 1):.1f} %** de las consultas espontáneas "
+            f"en IA (n={n_esp}, puesto {puesto} de {n_marcas} con score {redondear(sc_esp, 2):.2f}), pero solo logra recomendación "
+            f"principal en el **{redondear(rec_esp, 1):.1f} %** de ellas."
         ),
         oportunidad="\n\n".join(opp_lines),
         que_hariamos="\n\n".join(act_lines),

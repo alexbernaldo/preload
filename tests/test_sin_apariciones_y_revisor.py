@@ -186,3 +186,19 @@ def test_las_instituciones_publicas_son_alternativas_y_no_competidores(datos):
     assert "3 competidores fuera del radar" in h.titulo  # sin la escuela oficial
     assert "What's Up! (21), My English School (12), Cambly (5)" in h.descripcion
     assert "alternativas públicas Escuela Oficial de Idiomas (19)" in h.descripcion
+
+
+def test_los_textos_de_discrepancias_usan_el_mismo_redondeo_que_la_tabla(datos):
+    """17/80 = 21,25 %: el texto dice 21,3 % (igual que la interfaz), no 21,2 %, fuera del kit."""
+    import re
+
+    from geo.market import build_market
+
+    ej, marcas, tablas, ficha = datos
+    texto = " ".join(build_market(ficha, marcas, tablas, ej).discrepancias_brief)
+    t1 = tablas["T1_espontanea"]
+    for _, fila in t1.iterrows():
+        pct = float(fila["tasa_aparicion"]) * 100.0
+        if abs(pct * 10 - round(pct * 10)) > 1e-9 and abs((pct * 10) % 1 - 0.5) < 1e-6:  # empate exacto en el segundo decimal
+            esperado = f"{pct + 1e-9:.1f}".replace(".", ",")
+            assert re.search(rf"{esperado} ?%", texto) or fila["marca"] not in texto

@@ -101,7 +101,7 @@ def generate_findings(
                     "descripcion": (
                         f"Los asistentes recomiendan a {len(fuera)} marcas que no están en el estudio; las más citadas (con sus apariciones) son {nombres_top}{alternativas}. "
                         f"La primera, {top['nombre']}, aparece en {top['apariciones']} de las {n_ej_total} respuestas "
-                        f"({top['apariciones'] / max(n_ej_total, 1) * 100.0:.1f}%)."
+                        f"({redondear(top['apariciones'] / max(n_ej_total, 1) * 100.0, 1):.1f}%)."
                     ),
                     "tipo": "competencia",
                     "fase_embudo": "Descubrimiento",
@@ -224,7 +224,7 @@ def generate_findings(
                 ]
                 desc = (
                     f"En consultas sin marca sobre {ciudad_crecimiento}, {marca} aparece en el "
-                    f"{v_growth:.1f}% de las respuestas (n={n_g}), frente al {v_main:.1f}% en "
+                    f"{redondear(v_growth, 1):.1f}% de las respuestas (n={n_g}), frente al {redondear(v_main, 1):.1f}% en "
                     f"{ciudad_principal} (n={n_m}), lo que confirma la hipótesis del cliente sobre "
                     f"la baja visibilidad local en {ciudad_crecimiento}."
                 )
@@ -279,8 +279,8 @@ def generate_findings(
                         ejecucion_ids=_sample_ids(rs["evidencia_ids"], 3),
                     )
                 )
-            weak_parts = [f"{e.metrica.split('=')[1].rstrip(']')} ({e.valor:.1f}%, n={e.n})" for e in ev_r2[: len(weak_motors)]]
-            strong_parts = [f"{e.metrica.split('=')[1].rstrip(']')} ({e.valor:.1f}%, n={e.n})" for e in ev_r2[len(weak_motors) :]]
+            weak_parts = [f"{e.metrica.split('=')[1].rstrip(']')} ({redondear(e.valor, 1):.1f}%, n={e.n})" for e in ev_r2[: len(weak_motors)]]
+            strong_parts = [f"{e.metrica.split('=')[1].rstrip(']')} ({redondear(e.valor, 1):.1f}%, n={e.n})" for e in ev_r2[len(weak_motors) :]]
             impacto_r2: Literal["alto", "medio", "bajo"] = (
                 "alto" if "ChatGPT" in weak_motors else "medio"
             )
@@ -367,8 +367,8 @@ def generate_findings(
             ]
         )
         extra_comp_txt = (
-            f" y frente a Instituto Oftálmico Tramuntana con score {sc_tram:.2f} "
-            f"y {ap_tram:.1f}% de aparición (n={n_tram})"
+            f" y frente a Instituto Oftálmico Tramuntana con score {redondear(sc_tram, 2):.2f} "
+            f"y {redondear(ap_tram, 1):.1f}% de aparición (n={n_tram})"
         )
 
     candidates.append(
@@ -377,9 +377,9 @@ def generate_findings(
             {
                 "titulo": f"Brecha de visibilidad espontánea frente a {lider} y competidores directos",
                 "descripcion": (
-                    f"{marca} registra un score espontáneo de {sc_marca:.2f} con un {ap_marca:.1f}% "
-                    f"de aparición (n={n_marca}), frente al líder {lider} con score {sc_lider:.2f} "
-                    f"y {ap_lider:.1f}% de aparición (n={n_lider}){extra_comp_txt}."
+                    f"{marca} registra un score espontáneo de {redondear(sc_marca, 2):.2f} con un {redondear(ap_marca, 1):.1f}% "
+                    f"de aparición (n={n_marca}), frente al líder {lider} con score {redondear(sc_lider, 2):.2f} "
+                    f"y {redondear(ap_lider, 1):.1f}% de aparición (n={n_lider}){extra_comp_txt}."
                 ),
                 "tipo": "competencia",
                 "fase_embudo": None,
@@ -438,10 +438,10 @@ def generate_findings(
                 {
                     "titulo": "Contraste Brief vs Datos: Vistalia omitida, Valdecruz líder real y reseñas insuficientes",
                     "descripcion": (
-                        f"El brief no incluye a Vistalia Oftalmología, que alcanza un {ap_vist:.1f}% de "
+                        f"El brief no incluye a Vistalia Oftalmología, que alcanza un {redondear(ap_vist, 1):.1f}% de "
                         f"aparición espontánea (n={n_vist}); además, el líder real en IA es {lider} con "
-                        f"un {ap_lider:.1f}% (n={n_lider}) y no Tramuntana, y las buenas reseñas de "
-                        f"{marca} solo se traducen en un {rec_alb:.1f}% de recomendación activa (n={n_marca})."
+                        f"un {redondear(ap_lider, 1):.1f}% (n={n_lider}) y no Tramuntana, y las buenas reseñas de "
+                        f"{marca} solo se traducen en un {redondear(rec_alb, 1):.1f}% de recomendación activa (n={n_marca})."
                     ),
                     "tipo": "brief_vs_datos",
                     "fase_embudo": None,
@@ -504,9 +504,9 @@ def generate_findings(
                     {
                         "titulo": "Caída de visibilidad en la fase de Decisión del embudo",
                         "descripcion": (
-                            f"{marca} pasa de un {ap_desc:.1f}% de aparición espontánea en Descubrimiento "
-                            f"(n={n_desc}) a un {ap_dec:.1f}% en la fase crítica de Decisión (n={n_dec}), "
-                            f"donde {lider} alcanza el {ap_lider_dec:.1f}% (n={n_dec})."
+                            f"{marca} pasa de un {redondear(ap_desc, 1):.1f}% de aparición espontánea en Descubrimiento "
+                            f"(n={n_desc}) a un {redondear(ap_dec, 1):.1f}% en la fase crítica de Decisión (n={n_dec}), "
+                            f"donde {lider} alcanza el {redondear(ap_lider_dec, 1):.1f}% (n={n_dec})."
                         ),
                         "tipo": "embudo",
                         "fase_embudo": "Decisión",
@@ -566,8 +566,8 @@ def generate_findings(
                 {
                     "titulo": f"Menor respaldo en rankings y prensa {'sanitaria' if es_sanitario(ficha_activa) else 'especializada'} frente al líder",
                     "descripcion": (
-                        f"El {auth_m:.1f}% de las apariciones de {marca} se apoya en Rankings o Medios "
-                        f"(n={n_ap_m}, calidad media {cal_m:.2f}), frente al {auth_l:.1f}% de {lider} "
+                        f"El {redondear(auth_m, 1):.1f}% de las apariciones de {marca} se apoya en Rankings o Medios "
+                        f"(n={n_ap_m}, calidad media {redondear(cal_m, 2):.2f}), frente al {redondear(auth_l, 1):.1f}% de {lider} "
                         f"(n={n_ap_l})."
                     ),
                     "tipo": "fuentes",
@@ -648,17 +648,17 @@ def generate_findings(
             titulo_r6 = "Fortaleza en reputación asistida: reputación sólida cuando la nombran; el problema es la visibilidad espontánea"
             desc_r6 = (
                 f"FORTALEZA: cuando se consulta por la marca en asistido, {marca} presenta una reputación "
-                f"sólida con solo un {neg_alb:.1f}% de menciones negativas y fuerza media de {fm_alb:.2f} "
-                f"(n={n_alb9}), frente al {neg_vist:.1f}% de Vistalia Oftalmología (n={n_vist9}) y el "
-                f"{neg_nit:.1f}% de Láser Nítida por seguimiento postoperatorio (n={n_nit9}). Esto contrasta "
+                f"sólida con solo un {redondear(neg_alb, 1):.1f}% de menciones negativas y fuerza media de {redondear(fm_alb, 2):.2f} "
+                f"(n={n_alb9}), frente al {redondear(neg_vist, 1):.1f}% de Vistalia Oftalmología (n={n_vist9}) y el "
+                f"{redondear(neg_nit, 1):.1f}% de Láser Nítida por seguimiento postoperatorio (n={n_nit9}). Esto contrasta "
                 f"la hipótesis del cliente «con tan buenas reseñas deberíamos salir recomendados»: la reputación "
-                f"es sólida cuando la nombran, pero el problema es la visibilidad espontánea ({ap_marca:.1f}%, n={n_marca})."
+                f"es sólida cuando la nombran, pero el problema es la visibilidad espontánea ({redondear(ap_marca, 1):.1f}%, n={n_marca})."
             )
         else:
             titulo_r6 = "Fricción en reputación asistida y oportunidad en seguimiento postoperatorio"
             desc_r6 = (
-                f"En menciones asistidas, {marca} presenta un {neg_alb:.1f}% de menciones "
-                f"negativas y fuerza media de {fm_alb:.2f} (n={n_alb9}), frente al {neg_nit:.1f}% "
+                f"En menciones asistidas, {marca} presenta un {redondear(neg_alb, 1):.1f}% de menciones "
+                f"negativas y fuerza media de {redondear(fm_alb, 2):.2f} (n={n_alb9}), frente al {redondear(neg_nit, 1):.1f}% "
                 f"de Láser Nítida (n={n_nit9})."
             )
 
@@ -709,7 +709,7 @@ def generate_findings(
                         "titulo": "Presencia intermitente entre repeticiones del mismo prompt",
                         "descripcion": (
                             f"En las series espontáneas (n={n_s}), {marca} aparece de forma consolidada "
-                            f"en el {pct_cons:.1f}% y queda en zona de azar en el {pct_azar:.1f}%."
+                            f"en el {redondear(pct_cons, 1):.1f}% y queda en zona de azar en el {redondear(pct_azar, 1):.1f}%."
                         ),
                         "tipo": "consistencia",
                         "fase_embudo": None,
@@ -751,8 +751,8 @@ def generate_findings(
                 {
                     "titulo": f"Margen de crecimiento en consultas por perfil de {'paciente' if es_sanitario(ficha_activa) else 'usuario'}",
                     "descripcion": (
-                        f"En consultas de Descubrimiento por perfil{perfiles_txt}, {marca} registra un {ap_dp:.1f}% de aparición y "
-                        f"un score de {sc_dp:.2f} (n={n_dp})."
+                        f"En consultas de Descubrimiento por perfil{perfiles_txt}, {marca} registra un {redondear(ap_dp, 1):.1f}% de aparición y "
+                        f"un score de {redondear(sc_dp, 2):.2f} (n={n_dp})."
                     ),
                     "tipo": "perfil",
                     "fase_embudo": "Descubrimiento",

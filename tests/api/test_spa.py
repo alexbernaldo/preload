@@ -49,3 +49,12 @@ def test_no_se_sale_de_la_carpeta_del_frontend(client, dist):
 def test_sin_frontend_compilado_responde_404(client, tmp_path, monkeypatch):
     monkeypatch.setattr(main, "FRONTEND_DIST", tmp_path / "no-existe")
     assert client.get("/ajustes").status_code == 404
+
+
+@pytest.mark.parametrize("ruta", ["/", "/index.html", "/ajustes", "/proyectos/p_1/competencia"])
+def test_index_html_se_revalida_siempre(client, dist, ruta):
+    assert client.get(ruta).headers["cache-control"] == "no-cache"
+
+
+def test_los_assets_con_hash_no_llevan_no_cache(client, dist):
+    assert client.get("/assets/app.js").headers.get("cache-control") != "no-cache"

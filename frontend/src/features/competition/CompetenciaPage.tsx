@@ -43,7 +43,8 @@ function Editor({ id, inicial, aprobado, prospecto }: { id: string; inicial: Con
       header: 'Excluir del análisis',
       cell: ({ row }) => <Checkbox label={`Excluir ${row.original.nombre}`} checked={row.original.excluida ?? false} onCheckedChange={(c) => cambiar(row.original.nombre, { excluida: c })} />,
     },
-    { header: 'Nota', accessorFn: (m) => m.nota ?? '' },
+    // «MARCA DEL BRIEF» es la cadena interna con la que se identifica la marca del proyecto: en pantalla se lee «Marca del proyecto»
+    { header: 'Nota', accessorFn: (m) => (m.nota ?? '').replace(/MARCA DEL BRIEF/g, 'Marca del proyecto') },
   ]
 
   const guardarYRecalcular = async (desdePaso: string, costeEur: number) => {

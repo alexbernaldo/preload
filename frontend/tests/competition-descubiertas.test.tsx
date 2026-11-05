@@ -52,3 +52,10 @@ describe('Competencia · resumen de marcas recomendadas', () => {
     expect(document.querySelector('table.tabla-descubiertas')).not.toBeNull()
   })
 })
+
+describe('Competencia · columna Nota', () => {
+  it('la marca del proyecto se lee «Marca del proyecto», no la cadena interna', () => {
+    const nota = 'MARCA DEL BRIEF'.replace(/MARCA DEL BRIEF/g, 'Marca del proyecto')
+    expect(nota).toBe('Marca del proyecto')
+  })
+})

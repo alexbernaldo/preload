@@ -55,6 +55,9 @@ def health() -> Health:
 for module in (projects, inputs, study, run, checkpoints, results, exports, settings, estimates, traces):
     app.include_router(module.router, prefix="/api")
 
+SIN_CACHE = {"Cache-Control": "no-cache"}  # el navegador revalida index.html cada vez (los assets llevan hash)
+
+
 @app.get("/{ruta:path}", include_in_schema=False)
 def aplicacion_web(ruta: str) -> FileResponse:
     """Sirve el frontend compilado: el fichero estático si existe y, para cualquier otra ruta de la SPA, `index.html`.
@@ -67,7 +70,8 @@ def aplicacion_web(ruta: str) -> FileResponse:
         raise HTTPException(status_code=404, detail="No encontrado")
     candidato = (raiz / ruta).resolve()
     if ruta and candidato.is_file() and raiz in candidato.parents:
-        return FileResponse(candidato)
+        # Los ficheros con hash en el nombre (assets/) pueden cachearse; index.html no, para no servir una versión vieja
+        return FileResponse(candidato, headers=SIN_CACHE if candidato.name == "index.html" else None)
     if Path(ruta).suffix:
         raise HTTPException(status_code=404, detail="No encontrado")
-    return FileResponse(raiz / "index.html")
+    return FileResponse(raiz / "index.html", headers=SIN_CACHE)
