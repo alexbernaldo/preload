@@ -251,3 +251,22 @@ def test_sin_hosted_todo_sigue_igual(client: TestClient, monkeypatch: pytest.Mon
     assert client.get("/api/acceso/estado").json() == {"hosted": False, "autenticado": True}
     assert client.get("/api/projects").status_code == 200
     assert orc.GUARDIA_GASTO is None and orc.REGISTRO_GASTO is None
+
+
+def test_el_bloqueo_es_por_origen_y_el_estado_anonimo_no_filtra_nada(client: TestClient) -> None:
+    pesado = {"cf-connecting-ip": "203.0.113.50"}
+    for _ in range(compartido.INTENTOS_MAX):
+        assert client.post("/api/acceso/entrar", json={"codigo": "mal"}, headers=pesado).status_code == 401
+    assert client.post("/api/acceso/entrar", json={"codigo": CODIGO}, headers=pesado).status_code == 429
+    otro = {"cf-connecting-ip": "198.51.100.8"}  # otro origen no queda bloqueado
+    assert client.post("/api/acceso/entrar", json={"codigo": CODIGO}, headers=otro).status_code == 200
+    anonimo = TestClient(app).get("/api/acceso/estado").json()
+    assert set(anonimo) == {"hosted", "autenticado", "configurado", "aviso_privacidad"}  # sin presupuesto ni ejemplos
+
+
+def test_salir_cierra_la_sesion_y_borra_la_clave_propia() -> None:
+    c = invitado()
+    c.put("/api/acceso/clave", json={"clave": "sk-or-v1-clave-del-invitado-0123456789"})
+    assert c.post("/api/acceso/salir").json() == {"ok": True}
+    assert c.get("/api/projects").status_code == 401
+    assert compartido._claves == {}

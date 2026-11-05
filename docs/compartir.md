@@ -44,7 +44,37 @@ Ajustes opcionales en `.env` (valores por defecto entre paréntesis):
 
 Registros en `data\compartido\logs\` (`compartir.log`, `app.*.log`, `tunel.*.log`). La app arranca con `--log-level warning` y no escribe briefs, respuestas ni claves en ellos. El enlace actual queda también en `data\compartido\enlace.txt`.
 
-Mientras esté compartido, tu PC tiene que estar encendido y sin suspender. En Windows: Configuración → Sistema → Inicio/apagado y suspensión → «Nunca» mientras dure la demo.
+Mientras esté compartido, tu PC tiene que estar encendido y sin suspender.
+
+Ver «Que Windows no se suspenda» más abajo.
+
+## 3 bis. Que Windows no se suspenda
+
+Mientras esté compartido, el PC tiene que estar encendido, despierto y con red: si se suspende o hiberna, el túnel cae y el invitado deja de ver la app.
+
+Por la interfaz: Configuración → Sistema → Inicio/apagado y batería → «Pantalla y suspensión» → «Nunca» en la suspensión (con corriente y, si es portátil, también con batería). Mejor con el cargador conectado.
+
+Por terminal (PowerShell), con el mismo efecto y fácil de deshacer:
+
+```powershell
+# antes de compartir: no suspender ni hibernar con corriente (la pantalla puede apagarse)
+powercfg /change standby-timeout-ac 0
+powercfg /change hibernate-timeout-ac 0
+# portátil: tapa cerrada = no hacer nada (si no, se suspende al cerrarla)
+powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 0
+powercfg /setactive SCHEME_CURRENT
+```
+
+Al terminar, devuelve lo que tuvieras (por ejemplo 30 minutos de suspensión):
+
+```powershell
+powercfg /change standby-timeout-ac 30
+powercfg /change hibernate-timeout-ac 180
+powercfg /setacvalueindex SCHEME_CURRENT SUB_BUTTONS LIDACTION 1
+powercfg /setactive SCHEME_CURRENT
+```
+
+Otros avisos: no apagues ni cierres sesión (cerrar sesión mata los procesos); pausa las actualizaciones de Windows durante la demo (Windows Update puede reiniciar el equipo); y si el repositorio está en OneDrive, pausa la sincronización para que no bloquee `data\compartido\` mientras la app escribe en él.
 
 ## 4. Qué ve y qué puede hacer el invitado
 
@@ -59,7 +89,7 @@ Mientras esté compartido, tu PC tiene que estar encendido y sin suspender. En W
 
 ## 5. Moverlo a otro ordenador
 
-1. Clona el repositorio y cambia a la rama que uses (`demo-real`); instala dependencias (`python -m venv .venv`, `.venv\Scripts\pip install -r requirements.txt`) y compila la interfaz (`cd frontend; npm install; npm run build`).
+1. Clona el repositorio (`git clone <url-del-repositorio>`) y cambia a la rama que uses (`git checkout demo-real`); instala dependencias (`python -m venv .venv`, `.venv\Scripts\pip install -r requirements.txt`) y compila la interfaz (`cd frontend; npm install; npm run build`).
 2. Copia `.env` (contiene tu clave de OpenRouter y el hash del código; no lo subas al repositorio ni lo mandes por canales abiertos). Si prefieres otro código, genera uno nuevo en el equipo nuevo.
 3. Copia `data\projects\` para llevar los proyectos (el de International House incluido) y, si quieres conservar las respuestas ya pagadas, la caché de llamadas `cache\` (en la raíz del repositorio). `data\compartido\` **no** hace falta: allí están el secreto de las cookies y el gasto acumulado, que empiezan de cero en el equipo nuevo.
 4. Instala cloudflared (`winget`) y ejecuta `.\scripts\compartir.ps1`.
