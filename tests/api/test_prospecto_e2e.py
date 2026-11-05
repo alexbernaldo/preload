@@ -85,7 +85,7 @@ def test_la_nota_metodologica_cuadra_la_base_de_ejecuciones(client, fake_openrou
     pid = _prospecto_completo(client)
     prop = client.get(f"/api/projects/{pid}/proposal").json()
     nota = next(s["markdown"] for s in prop["secciones"] if s["titulo"].startswith("0."))
-    m = re.search(r"de las (\d+) ejecuciones del estudio GEO: (\d+) espontáneas .* y (\d+) asistidas .* de las cuales (\d+) nombran a .* y las otras (\d+) nombran a otras marcas", nota)
+    m = re.search(r"El estudio reúne (\d+) ejecuciones: (\d+) espontáneas .* y (\d+) asistidas .* de las cuales (\d+) nombran a .* y las otras (\d+) nombran a otras marcas", nota)
     assert m, nota
     total, esp, asis, marca, otras = map(int, m.groups())
     assert esp + asis == total and marca + otras == asis and marca > 0
@@ -107,3 +107,17 @@ def test_el_correo_se_presenta_como_el_equipo_de_reload_y_firma_sin_punto(client
     assert cuerpo.startswith("Les escribe el equipo GEO de Reload.")  # con artículo
     assert cuerpo.rstrip().endswith("Un saludo,\nEquipo GEO de Reload")  # firma sin repetir la agencia
     assert cuerpo.lower().count("reload") == 2  # presentación y firma, nada más
+
+
+def test_la_nota_del_prospecto_no_nombra_ficheros_ni_terminos_internos(client, fake_openrouter):
+    pid = _prospecto_completo(client)
+    prop = client.get(f"/api/projects/{pid}/proposal").json()
+    nota = next(s["markdown"] for s in prop["secciones"] if s["titulo"].startswith("0."))
+    for interno in ("marcas.csv", ".csv", ".json", "catálogo público", "metrics", "T1"):
+        assert interno not in nota, (interno, nota)
+
+
+def test_en_prospecto_no_se_muestra_el_aviso_de_campos_vacios_de_la_ficha(client, fake_openrouter):
+    pid = _prospecto_completo(client)
+    sello = client.get(f"/api/projects/{pid}/proposal").json()["sello"]
+    assert not any(i["tipo"] == "campo_vacio" for i in sello["incidencias"])

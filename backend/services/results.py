@@ -574,6 +574,41 @@ def _proposal_meta(store: ProjectStore, pid: str) -> dict[str, Any] | None:
             "limitacion_busqueda": sf.search_limitation(study)}
 
 
+_CAMPOS = {
+    "restricciones_normativas": "La ficha no incluye restricciones normativas específicas",
+    "tono": "La ficha no indica el tono de comunicación",
+    "audiencia": "La ficha no indica la audiencia",
+    "formato": "La ficha no indica el formato del entregable",
+    "objetivo_principal": "La ficha no incluye el objetivo principal",
+}
+_TERMINOS_INTERNOS = (
+    (re.compile(r"fuentes_catalogo\.csv", re.I), "las fuentes del estudio"), (re.compile(r"banco_prompts\.csv", re.I), "el banco de preguntas"),
+    (re.compile(r"marcas\.csv", re.I), "las marcas del estudio"), (re.compile(r"metrics\.json", re.I), "las métricas del estudio"),
+    (re.compile(r"\bFichaMarca\b"), "la ficha"), (re.compile(r"\bfichas?_?marca\b", re.I), "la ficha"),
+)
+_JSON_SUELTO = re.compile(r'^\s*"?(\w+)"?\s*:\s*(\[\s*\]|\{\s*\}|""|null|"[^"]*"|\[.*\])\s*,?\s*$')
+
+
+def _sin_terminos_internos(texto: str) -> str:
+    for patron, claro in _TERMINOS_INTERNOS:
+        texto = patron.sub(claro, texto)
+    return texto
+
+
+def _incidencia_visible(i: dict[str, Any], prospecto: bool) -> dict[str, Any] | None:
+    """Aviso del sello tal como se lee en pantalla: sin nombres de campo, JSON ni ficheros internos. En prospecto (no hay brief)
+    no se muestran los avisos de campos vacíos de la ficha."""
+    texto, sugerencia = str(i.get("texto", "")), i.get("sugerencia") or None
+    m = _JSON_SUELTO.match(texto)
+    if i.get("tipo") == "campo_vacio" and m:
+        if prospecto:
+            return None
+        texto = _CAMPOS.get(m.group(1), "La ficha tiene un campo sin completar")
+        sugerencia = None  # el aviso ya dice qué falta; la sugerencia del modelo habla de campos del esquema
+    return {"tipo": i.get("tipo", ""), "texto": _sin_terminos_internos(texto), "sugerencia": _sin_terminos_internos(sugerencia) if sugerencia else None,
+            "bloqueante": bool(i.get("bloqueante"))}
+
+
 def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
     prop = read_json(run_file(store, pid, "propuesta.json", "write"))
     rev = read_json(store.run_dir(pid) / "revision.json", {}) or {}
@@ -586,7 +621,7 @@ def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
     sello = {"cifras_verificadas": int(rev.get("cifras_verificadas", 0)), "cifras_no_trazables": int(rev.get("cifras_no_trazables", 0)),
              "incidencias_normativas": sum(1 for i in inc if i.get("tipo") in ("promesa_resultado", "comparativa_denigratoria", "claim_sanitario", "normativa")),
              "entidades_fuera_catalogo": sum(1 for i in inc if "entidad" in str(i.get("tipo", ""))),
-             "incidencias": [{"tipo": i.get("tipo", ""), "texto": i.get("texto", ""), "sugerencia": i.get("sugerencia") or None, "bloqueante": bool(i.get("bloqueante"))} for i in inc],
+             "incidencias": [v for v in (_incidencia_visible(i, prop["modo"] == "prospecto") for i in inc) if v is not None],
              "aprobado": bool(rev.get("aprobado", False))}
     correo = None
     if prop["modo"] == "prospecto":

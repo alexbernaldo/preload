@@ -1025,14 +1025,21 @@ def write_prospect(
     fila_a = t1a[t1a["marca"] == marca] if t1a is not None and len(t1a) else None
     n_asis_marca = int(fila_a["n"].iloc[0]) if fila_a is not None and len(fila_a) else 0  # asistidas que nombran a la marca del prospecto
 
-    secciones = {
-        "0. Nota metodológica (Modo Prospecto sin brief)": (
+    if kit:
+        nota_metodologica = (
             f"Esta auditoría de captación para **{marca}** se ha generado sin brief interno, "
             f"construyendo la ficha base a partir del catálogo público del sector (`marcas.csv`) "
-            f"y de las {n_total} ejecuciones del estudio{' sintético' if kit else ''} GEO"
-            + (_desglose_ejecuciones(n_total, n_esp, n_asis_marca, marca) if not kit else "")
-            + "."
-        ),
+            f"y de las {n_total} ejecuciones del estudio sintético GEO."
+        )
+    else:  # sin nombres de fichero ni términos internos
+        nota_metodologica = (
+            f"Esta auditoría de captación para **{marca}** se ha generado sin brief interno, a partir de los datos básicos de la marca "
+            f"(dominio, sector y ciudad) y de las respuestas reales de los asistentes de IA. "
+            f"El estudio reúne {n_total} ejecuciones{_desglose_ejecuciones(n_total, n_esp, n_asis_marca, marca)}."
+        )
+
+    secciones = {
+        "0. Nota metodológica (Modo Prospecto sin brief)": nota_metodologica,
         "1. Gancho": prosp_out.gancho,
         "2. Oportunidad (3 hallazgos clave)": prosp_out.oportunidad,
         "3. Qué haríamos (3 acciones de alto impacto)": prosp_out.que_hariamos,

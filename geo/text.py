@@ -54,7 +54,10 @@ def formato_es(texto: str) -> str:
     """
     if not texto:
         return texto
-    return _PCT_PEGADO.sub(" %", _NUM_TOKEN.sub(_numero_es, texto))
+    texto = _PCT_PEGADO.sub(" %", _NUM_TOKEN.sub(_numero_es, texto))
+    if _REDONDEO_HISTORICO.get():  # el caso del kit conserva sus textos verificados tal cual
+        return texto
+    return re.sub(r"(?<=\d) (?=[%€])", "\u00a0", texto)  # 21,3 % y 24.300 € no se parten en dos líneas
 
 
 def normalize(s: str) -> str:

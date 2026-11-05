@@ -3,6 +3,14 @@ import { formatNum } from '@/lib/format'
 import type { ReviewSeal } from './api'
 
 /** Sello del revisor. Las cifras vienen del backend; no se suman ni se comparan en el cliente. */
+/** Tipo de aviso del revisor tal como se lee en pantalla (el valor interno no se muestra). */
+const ETIQUETAS_AVISO: Record<string, string> = {
+  cifra_no_trazable: 'Cifra o afirmación sin respaldo en los datos', promesa_resultado: 'Promesa de resultado',
+  comparativa_denigratoria: 'Comparativa con un competidor', tono: 'Tono', presupuesto: 'Presupuesto',
+  accion_sin_hallazgo: 'Acción sin hallazgo asociado', campo_vacio: 'Información sin completar', entidad_no_catalogada: 'Marca o entidad fuera del estudio',
+}
+export const etiquetaAviso = (tipo: string): string => ETIQUETAS_AVISO[tipo] ?? 'Aviso del revisor'
+
 export function Seal({ seal }: { seal: ReviewSeal }) {
   const incidencias = seal.incidencias ?? []
   return (
@@ -16,7 +24,7 @@ export function Seal({ seal }: { seal: ReviewSeal }) {
         <ul className="mt-4 grid gap-3" aria-label="Incidencias detectadas">
           {incidencias.map((i) => (
             <li key={`${i.tipo}-${i.texto}`} className={`rounded border p-3 text-sm ${i.bloqueante ? 'border-red-600' : 'border-[var(--brand-neutral)]/40'}`}>
-              <div className="mb-1 flex items-center gap-2"><Chip tone={i.bloqueante ? 'bad' : 'warn'}>{i.bloqueante ? 'Bloquea' : 'Aviso'}</Chip><span className="text-[var(--brand-neutral)]">{i.tipo}</span></div>
+              <div className="mb-1 flex items-center gap-2"><Chip tone={i.bloqueante ? 'bad' : 'warn'}>{i.bloqueante ? 'Bloquea' : 'Aviso'}</Chip><span className="text-[var(--brand-neutral)]">{etiquetaAviso(i.tipo)}</span></div>
               <p>{i.texto}</p>
               {i.sugerencia && <p className="mt-1"><span className="text-[var(--brand-neutral)]">Sugerencia: </span>{i.sugerencia}</p>}
             </li>

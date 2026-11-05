@@ -1,14 +1,17 @@
-// Graba el vídeo de la demo con Playwright (recordVideo, cursor visible, movimientos y scroll suaves). Se graba en 1440×810
-// (la interfaz se lee mejor) y scripts/subtitular_demo.py lo escala a 1920×1080 al convertirlo a MP4.
+// Graba el vídeo de la demo CAPTURANDO LA PANTALLA REAL: Chrome visible a pantalla completa (1920×1080, escala 100 %), cursor real
+// del sistema con trayectorias humanas, scroll suave con easing y escritura con retardos variables. ffmpeg (ddagrab) graba a 60 fps.
 //
-//   node scripts/grabar_demo.mjs [carpeta_de_salida]     (RAPIDO=1: ensayo sin vídeo y con pausas cortas)
+//   node scripts/grabar_demo.mjs [carpeta_de_salida]        (ENSAYO=1: igual pero sin capturar vídeo)
 //
-// Requiere la app en http://127.0.0.1:8000 con el proveedor real y el modo presentación activado. No lanza ningún estudio:
-// el paso 3 del asistente sale de la caché y el borrador se archiva sin entrar en el paso 4. Las pausas se miden contra el
-// reloj del vídeo para que cada tramo empiece en el segundo de su subtítulo.
+// Requisitos: app en http://127.0.0.1:8000 con proveedor real y modo presentación; ffmpeg (imageio-ffmpeg); escritorio de Windows
+// libre mientras dura la grabación (el ratón lo mueve el script). No lanza ningún estudio: el paso 3 sale de la caché y el borrador
+// se archiva sin entrar en el paso 4. Los tiempos siguen al contenido; al terminar deja eventos.json (subtítulos y zooms) y
+// scripts/postproducir_demo.py hace el montaje final.
 import { createRequire } from 'node:module'
+import { execFileSync, spawn } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -16,246 +19,292 @@ const require = createRequire(join(REPO, 'frontend', 'package.json'))
 const { chromium } = require('@playwright/test')
 
 const BASE = process.env.BASE_URL ?? 'http://127.0.0.1:8000'
-const RAPIDO = Boolean(process.env.RAPIDO)
+const ENSAYO = Boolean(process.env.ENSAYO)
 const SALIDA = resolve(process.argv[2] ?? 'demo_preload')
 const PROYECTO = 'Auditoría GEO · International House Madrid'
 mkdirSync(SALIDA, { recursive: true })
+const FFMPEG = execFileSync('python', ['-c', 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())']).toString().trim()
 
-const browser = await chromium.launch({ args: ['--hide-scrollbars'] })
-const context = await browser.newContext({
-  viewport: { width: 1440, height: 810 }, // se escala a 1920×1080 en el vídeo: la interfaz se lee mejor
-  deviceScaleFactor: 1,
-  locale: 'es-ES',
-  ...(RAPIDO ? {} : { recordVideo: { dir: SALIDA, size: { width: 1440, height: 810 } } }),
-})
-// Puntero visible que sigue al ratón (en vídeo no se ve el cursor del sistema)
-await context.addInitScript(() => {
-  const poner = () => {
-    if (document.getElementById('__puntero')) return
-    const p = document.createElement('div')
-    p.id = '__puntero'
-    p.innerHTML = '<svg width="28" height="28" viewBox="0 0 24 24"><path d="M3 2l7.5 19 2.6-7.4L20.5 11z" fill="#111" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>'
-    p.style.cssText = 'position:fixed;left:0;top:0;width:28px;height:28px;pointer-events:none;z-index:2147483647;transform:translate(-4px,-2px);will-change:left,top;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))'
-    try { const s = JSON.parse(sessionStorage.getItem('__ptr') ?? 'null'); if (s) { p.style.left = s.x + 'px'; p.style.top = s.y + 'px' } } catch {}
-    document.documentElement.appendChild(p)
-  }
-  document.addEventListener('DOMContentLoaded', poner)
-  window.addEventListener('mousemove', (e) => {
-    poner()
-    const p = document.getElementById('__puntero')
-    if (p) { p.style.left = e.clientX + 'px'; p.style.top = e.clientY + 'px' }
-    try { sessionStorage.setItem('__ptr', JSON.stringify({ x: e.clientX, y: e.clientY })) } catch {}
-  }, true)
-})
+// ---------------------------------------------------------------- cursor real (proceso auxiliar de Python)
+const raton = spawn('python', [join(REPO, 'scripts', 'raton_os.py')], { stdio: ['pipe', 'pipe', 'inherit'] })
+const respuestas = createInterface({ input: raton.stdout })
+const cola = []
+respuestas.on('line', (l) => cola.shift()?.(l))
+const orden = (linea) => new Promise((ok) => { cola.push(ok); raton.stdin.write(linea + '\n') })
+const posicion = async () => { const [, x, y] = (await orden('pos')).split(' '); return { x: Number(x), y: Number(y) } }
+
+// ---------------------------------------------------------------- navegador visible a pantalla completa
+const browser = await chromium.launch({ headless: false, ignoreDefaultArgs: ['--enable-automation'],
+  args: ['--force-device-scale-factor=1', '--window-position=0,0', '--disable-infobars', '--no-first-run', '--hide-scrollbars'] })
+const context = await browser.newContext({ viewport: null, locale: 'es-ES' })
 const page = await context.newPage()
-const T0 = Date.now()
-const K = RAPIDO ? 0.15 : 1
-const ahora = () => (Date.now() - T0) / 1000
-const marcas = []
-const pausa = (s) => page.waitForTimeout(s * 1000 * K)
-async function hasta(seg, nombre) {
-  marcas.push({ nombre, previsto: seg, real: Number(ahora().toFixed(1)) })
-  if (RAPIDO) return
-  // mientras se espera al siguiente tramo el puntero deriva despacio (la pantalla no se queda congelada)
-  let giro = 0
-  while (seg - ahora() > 2.4) {
-    giro += 1
-    const dx = Math.sin(giro * 1.7) * 90
-    const dy = Math.cos(giro * 2.3) * 45
-    await mover(Math.min(1380, Math.max(60, ptr.x + dx)), Math.min(740, Math.max(60, ptr.y + dy)), 2.2)
-  }
-  const falta = seg - ahora()
-  if (falta > 0) await page.waitForTimeout(falta * 1000)
-  else console.warn(`⚠ ${nombre}: ${(-falta).toFixed(1)} s de retraso`)
-}
+const cdp = await context.newCDPSession(page)
+const { windowId } = await cdp.send('Browser.getWindowForTarget')
+await cdp.send('Browser.setWindowBounds', { windowId, bounds: { windowState: 'fullscreen' } })
+await page.goto(BASE + '/')
+await page.waitForLoadState('networkidle')
+const dims = await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio }))
+if (dims.w !== 1920 || dims.h !== 1080 || dims.dpr !== 1) throw new Error(`La ventana no es de 1920×1080 a escala 100 %: ${JSON.stringify(dims)}`)
 
-let ptr = { x: 960, y: 540 }
-const suave = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2)
-async function mover(x, y, dur = 0.8) {
-  dur *= 0.65 // el puntero va algo más ágil: así cada tramo cabe en su hueco
-  const pasos = Math.max(8, Math.round(dur * 40 * (RAPIDO ? 0.3 : 1)))
-  const a = { ...ptr }
-  for (let i = 1; i <= pasos; i++) {
-    const e = suave(i / pasos)
-    await page.mouse.move(a.x + (x - a.x) * e, a.y + (y - a.y) * e)
-    if (!RAPIDO) await page.waitForTimeout(dur * 1000 / pasos)
-  }
-  ptr = { x, y }
+// ---------------------------------------------------------------- utilidades de tiempo y azar
+const azar = (a, b) => a + Math.random() * (b - a)
+const dormir = (s) => new Promise((r) => setTimeout(r, s * 1000))
+let T0 = Date.now()
+const tiempo = () => (Date.now() - T0) / 1000
+const cues = []
+const zooms = []
+
+// ---------------------------------------------------------------- movimiento humano
+async function ir(x, y) {
+  const o = await posicion()
+  const d = Math.hypot(x - o.x, y - o.y)
+  if (d < 3) return
+  const dur = Math.min(1.35, Math.max(0.42, 0.38 + d / 1500)) * azar(0.92, 1.12) // más distancia, más velocidad punta y más duración
+  await orden(`move ${x.toFixed(1)} ${y.toFixed(1)} ${dur.toFixed(3)}`)
 }
-async function haciaEl(loc, dur = 0.8, dx = 0.5, dy = 0.5) {
-  await loc.scrollIntoViewIfNeeded()
+async function caja(loc) {
   const b = await loc.boundingBox()
-  if (!b) return
-  await mover(b.x + b.width * dx, b.y + b.height * dy, dur)
+  if (!b) throw new Error('Elemento sin caja: ' + loc)
+  return b
 }
-async function pulsar(loc, dur = 0.8) {
-  await haciaEl(loc, dur)
-  await pausa(0.25)
-  await loc.click()
+// Scroll suave con easing (requestAnimationFrame) del elemento con scroll bajo el cursor, o de la página
+async function desplazar(dy, dur = 2.2) {
+  const p = await posicion()
+  await page.evaluate(({ dy, dur, x, y }) => new Promise((fin) => {
+    let el = document.elementFromPoint(x, y)
+    const con = (e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 2
+    while (el && el !== document.body && !con(el)) el = el.parentElement
+    const t = !el || el === document.body ? document.scrollingElement : el
+    const y0 = t.scrollTop
+    const t0 = performance.now()
+    const suave = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2)
+    const paso = (ahora) => {
+      const u = Math.min(1, (ahora - t0) / (dur * 1000))
+      t.scrollTop = y0 + dy * suave(u)
+      u < 1 ? requestAnimationFrame(paso) : fin()
+    }
+    requestAnimationFrame(paso)
+  }), { dy, dur, x: p.x, y: p.y })
 }
-async function escribir(loc, texto, retardo = 45) {
-  await haciaEl(loc, 0.6)
-  await loc.click()
-  await loc.pressSequentially(texto, { delay: RAPIDO ? 0 : retardo })
+async function visible(loc, centro = 0.42) {
+  const b = await caja(loc)
+  if (b.y < 150 || b.y + b.height > 900) await desplazar(b.y + b.height / 2 - 1080 * centro, 1.1 + Math.abs(b.y - 540) / 900)
 }
-// Scroll suave de la ventana (o del contenedor con scroll) en `dur` segundos
-async function desplazar(dy, dur = 2) {
-  const pasos = Math.max(6, Math.round(dur * 30 * (RAPIDO ? 0.3 : 1)))
-  for (let i = 1; i <= pasos; i++) {
-    const delta = dy * (suave(i / pasos) - suave((i - 1) / pasos))
-    await page.mouse.wheel(0, delta)
-    if (!RAPIDO) await page.waitForTimeout(dur * 1000 / pasos)
+async function pausa(s) {
+  if (s > 1) { // el cursor no se queda clavado: deslizamiento visible mientras se lee
+    const p = await posicion()
+    const saltos = s > 2.2 ? 2 : 1
+    for (let i = 0; i < saltos; i++) {
+      await orden(`move ${Math.min(1850, Math.max(80, p.x + azar(-34, 34))).toFixed(1)} ${Math.min(1000, Math.max(80, p.y + azar(-20, 20))).toFixed(1)} ${(s * 0.9 / saltos).toFixed(2)}`)
+    }
+    await dormir(s * 0.1)
+  } else await dormir(s)
+}
+async function pulsar(loc) {
+  await visible(loc)
+  const b = await caja(loc)
+  await ir(b.x + b.width * azar(0.35, 0.65), b.y + b.height * azar(0.4, 0.6))
+  await dormir(azar(0.22, 0.42)) // hover breve antes del clic
+  await orden('click')
+}
+async function pasar(loc, dx = 0.5, dy = 0.5) {
+  await visible(loc)
+  const b = await caja(loc)
+  await ir(b.x + b.width * dx, b.y + b.height * dy)
+}
+async function escribir(texto) {
+  for (const c of texto) {
+    if (c === '\n') await page.keyboard.press('Enter')
+    else await page.keyboard.type(c)
+    await dormir(azar(0.06, 0.14))
   }
 }
-const lateral = (nombre) => page.getByRole('link', { name: new RegExp(`^${nombre}`) }).first()
-async function esperarPantalla() {
-  await page.waitForLoadState('networkidle')
-  await page.waitForTimeout(700 * K)
+async function rellenar(loc, texto) {
+  await pulsar(loc)
+  await dormir(0.2)
+  await escribir(texto)
+}
+const esperarPantalla = async () => { await page.waitForLoadState('networkidle'); await dormir(0.45) }
+const cue = (texto) => cues.push({ t: Number(tiempo().toFixed(2)), texto })
+// Zoom suave 1,0→z sobre `loc` mientras dura la pausa (el montaje lo aplica en postproducción)
+async function zoom(loc, { dur = 3.2, z = 1.3, dx = 0.5, dy = 0.5 } = {}) {
+  await visible(loc, 0.34)
+  const b = await caja(loc)
+  const t = tiempo()
+  zooms.push({ t0: Number((t + 0.15).toFixed(2)), t1: Number((t + dur).toFixed(2)), cx: Math.round(b.x + b.width * dx), cy: Math.round(b.y + b.height * dy), z })
+  await pasar(loc, dx, dy)
+  await pausa(Math.max(0.5, dur - 0.9))
 }
 
-// --- compruebo que la app está en modo presentación y que existen los dos proyectos (el resto, archivados) ---
+// ---------------------------------------------------------------- comprobaciones previas
 const lista = await (await page.request.get(`${BASE}/api/projects`)).json()
 const antes = new Set(lista.map((p) => p.id))
-const ih = lista.find((p) => p.nombre === PROYECTO)
-if (!ih) throw new Error(`Falta el proyecto «${PROYECTO}»`)
+if (!lista.find((p) => p.nombre === PROYECTO)) throw new Error(`Falta el proyecto «${PROYECTO}»`)
 if (!(await (await page.request.get(`${BASE}/api/settings`)).json()).modo_presentacion) throw new Error('El modo presentación no está activado')
+await orden('move 960 700 0.6')
 
-// ------------------------------------------------------------------ 1 · lista de proyectos (0:00–0:20)
-await page.goto(BASE + '/')
-await esperarPantalla()
-await mover(960, 300, 1.2)
-await pausa(2)
-await haciaEl(page.getByRole('link', { name: PROYECTO }), 1.4, 0.3, 0.5)
-await pausa(3)
-await haciaEl(page.getByText('Prospecto').first(), 1.4)
-await pausa(2.5)
-await mover(1700, 160, 1.6)
-await pausa(2)
+// ---------------------------------------------------------------- captura de pantalla (ffmpeg + gdigrab, 60 fps)
+let ffmpeg = null
+const RAW = join(SALIDA, 'captura_raw.mp4')
+if (!ENSAYO) {
+  // ddagrab (duplicación de escritorio por GPU) sostiene los 60 fps; gdigrab no pasa de ~35 en esta máquina
+  ffmpeg = spawn(FFMPEG, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'ddagrab=framerate=60:draw_mouse=1,hwdownload,format=bgra',
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '14', '-pix_fmt', 'yuv420p', RAW], { stdio: ['pipe', 'inherit', 'inherit'] })
+  await dormir(2.5)
+}
+// Destello magenta de 0,4 s: marca de sincronía para alinear el reloj del guion con el vídeo en el montaje
+await page.evaluate(() => { const d = document.createElement('div'); d.id = '__destello'; d.style.cssText = 'position:fixed;inset:0;background:#ff00ff;z-index:2147483647'; document.body.appendChild(d) })
+T0 = Date.now()
+await dormir(0.4)
+await page.evaluate(() => document.getElementById('__destello')?.remove())
+await dormir(0.5)
 
-// ------------------------------------------------------------------ 2 · nuevo proyecto → prospecto → paso 3 (0:20–0:55)
-await hasta(20, 'wizard')
-await pulsar(page.getByRole('button', { name: 'Nuevo proyecto' }), 1)
-await esperarPantalla()
-await pulsar(page.getByText('Prospecto (sin brief)'), 0.9)
-await pulsar(page.getByRole('button', { name: 'Continuar al paso 2' }), 0.8)
-await escribir(page.getByPlaceholder('Ej. Urbanika Dental'), 'International House Madrid', 35)
-await escribir(page.getByPlaceholder('urbanikadental.example'), 'ihmadrid.com', 35)
-await escribir(page.getByPlaceholder('Sector de la marca'), 'academias de inglés', 35)
-await escribir(page.getByPlaceholder('Valencia'), 'Madrid', 35)
-await escribir(page.getByPlaceholder('Un competidor por línea'), 'British Council\nVaughan', 35)
-await pausa(0.6)
-await pulsar(page.getByRole('button', { name: 'Continuar al paso 3' }), 0.9)
-await pulsar(page.getByRole('button', { name: 'Proponer marcas' }), 0.8)
-await page.getByRole('region', { name: 'Marcas del estudio' }).waitFor({ timeout: 60000 })
+// ================================================================== 1 · lista de proyectos
+cue('Cada vez más gente pregunta a ChatGPT, Gemini, Claude o Perplexity qué elegir. Si tu marca no sale, no entra en la decisión.')
 await pausa(1.2)
-await desplazar(250, 1.2)
-await pulsar(page.getByRole('button', { name: 'Proponer banco' }), 0.9)
-await page.getByRole('region', { name: 'Banco de prompts' }).waitFor({ timeout: 60000 })
-await pausa(0.8)
-await desplazar(600, 1.8)
-await pausa(0.6)
-await pulsar(page.getByRole('button', { name: /Rápido/ }), 0.9)
-await pulsar(page.getByRole('checkbox', { name: 'Activar ACA-LO-01' }), 0.9)
-await page.getByRole('status').filter({ hasText: /consultas? · coste estimado/ }).waitFor({ timeout: 15000 })
-await desplazar(500, 1.2)
-await haciaEl(page.getByRole('status').filter({ hasText: /coste estimado/ }), 0.9, 0.2)
-await pausa(2.2)
+await pasar(page.getByRole('link', { name: PROYECTO }), 0.3)
+await pausa(2)
+await pasar(page.getByText('Prospecto').first())
+await pausa(1.8)
+await pasar(page.getByRole('link', { name: 'Ejemplo · Clínica Alborada Visión' }), 0.4)
+await pausa(1.5)
 
-// el borrador no se lanza: se archiva por API (sin pasar por el paso 4) y se vuelve a la lista
-for (const p of await (await page.request.get(`${BASE}/api/projects`)).json()) {
+// ================================================================== 2 · nuevo proyecto → prospecto → paso 3
+await pulsar(page.getByRole('button', { name: 'Nuevo proyecto' }))
+await esperarPantalla()
+cue('Con la marca, el sector y la ciudad, Preload propone competidores y preguntas reales. El consultor lo revisa y ve el coste antes de lanzar.')
+await pausa(1.2)
+await pulsar(page.getByText('Prospecto (sin brief)'))
+await pausa(0.9)
+await pulsar(page.getByRole('button', { name: 'Continuar al paso 2' }))
+await dormir(0.6)
+await rellenar(page.getByPlaceholder('Ej. Urbanika Dental'), 'International House Madrid')
+await rellenar(page.getByPlaceholder('urbanikadental.example'), 'ihmadrid.com')
+await rellenar(page.getByPlaceholder('Sector de la marca'), 'academias de inglés')
+await rellenar(page.getByPlaceholder('Valencia'), 'Madrid')
+await rellenar(page.getByPlaceholder('Un competidor por línea'), 'British Council\nVaughan')
+await pausa(1.4)
+await pulsar(page.getByRole('button', { name: 'Continuar al paso 3' }))
+await dormir(0.6)
+await pulsar(page.getByRole('button', { name: 'Proponer marcas' }))
+await page.getByRole('region', { name: 'Marcas del estudio' }).waitFor({ timeout: 60000 })
+await pausa(2)
+await desplazar(250, 1.4)
+await pulsar(page.getByRole('button', { name: 'Proponer banco' }))
+await page.getByRole('region', { name: 'Banco de prompts' }).waitFor({ timeout: 60000 })
+await pausa(1.6)
+await desplazar(600, 2.4)
+await pausa(1.2)
+await pulsar(page.getByRole('button', { name: /Rápido/ }))
+await pulsar(page.getByRole('checkbox', { name: 'Activar ACA-LO-01' }))
+await page.getByRole('status').filter({ hasText: /consultas? · coste estimado/ }).waitFor({ timeout: 15000 })
+await zoom(page.getByRole('status').filter({ hasText: /coste estimado/ }), { dur: 3, dx: 0.3 })
+for (const p of await (await page.request.get(`${BASE}/api/projects`)).json()) { // el borrador no se lanza: se archiva sin entrar en el paso 4
   if (!antes.has(p.id)) await page.request.patch(`${BASE}/api/projects/${p.id}`, { data: { archivado: true } })
 }
 
-// ------------------------------------------------------------------ 3 · datos del estudio y una ejecución (0:55–1:20)
-await hasta(55, 'datos')
-await pulsar(page.getByRole('link', { name: 'Proyectos', exact: true }).first(), 0.9)
+// ================================================================== 3 · datos del estudio y una ejecución
+await pulsar(page.getByRole('link', { name: 'Proyectos', exact: true }).first())
 await esperarPantalla()
-await pulsar(page.getByRole('link', { name: PROYECTO }), 1)
+await pulsar(page.getByRole('link', { name: PROYECTO }))
 await esperarPantalla()
-await pulsar(lateral('Datos del estudio'), 0.9)
+await pausa(1.2)
+const lateral = (nombre) => page.getByRole('link', { name: new RegExp(`^${nombre}`) }).first()
+await pulsar(lateral('Datos del estudio'))
 await esperarPantalla()
-await pausa(1)
-await desplazar(320, 1.6)
-await pausa(0.6)
-const fila = page.getByRole('row').nth(5)
-await pulsar(fila, 1)
-await page.getByText('Respuesta', { exact: true }).first().waitFor({ timeout: 15000 })
-await pausa(2)
-await mover(1500, 600, 0.8)
-await desplazar(450, 2.2)
+cue('192 respuestas reales de los cuatro asistentes, con el modelo exacto y las fuentes citadas.')
 await pausa(1.6)
+await desplazar(320, 1.9)
+await pausa(1.2)
+await pulsar(page.getByRole('row').nth(5))
+await page.getByText('Respuesta', { exact: true }).first().waitFor({ timeout: 15000 })
+await pausa(2.4)
+await desplazar(450, 2.6)
+await pausa(2)
 await page.keyboard.press('Escape')
-await pausa(0.6)
-
-// ------------------------------------------------------------------ 4 · diagnóstico: espontánea (1:20) y asistida (1:40)
-await hasta(80, 'diagnostico')
-await pulsar(lateral('Diagnóstico'), 0.9)
-await esperarPantalla()
-await pausa(2.5)
-await desplazar(520, 3)
-await pausa(2.5)
-await desplazar(420, 3)
-await pausa(2)
-await hasta(100, 'asistida')
-await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'smooth' }))
 await pausa(1)
-await pulsar(page.getByRole('button', { name: 'Asistida' }), 1)
-await esperarPantalla()
-await pausa(2.5)
-await desplazar(480, 3)
-await pausa(2.5)
 
-// ------------------------------------------------------------------ 5 · competencia (1:55–2:20)
-await hasta(115, 'competencia')
-await pulsar(lateral('Competencia'), 0.9)
+// ================================================================== 4 · diagnóstico: espontánea y asistida
+await pulsar(lateral('Diagnóstico'))
 await esperarPantalla()
-await pausa(3)
-await desplazar(720, 3.5)
-await pausa(2.5)
-await desplazar(560, 3.5)
-await pausa(3)
+cue('Sin nombrarla, International House aparece en el 21 % de las respuestas: cuarta de seis. En ChatGPT y Claude, solo un 10 %.')
+await pausa(1.4)
+await zoom(page.getByText('Aparición espontánea', { exact: true }).first(), { dur: 3.4, dy: 1.6 })
+await desplazar(520, 2.6)
+await pausa(1.6)
+await desplazar(420, 2.3)
+await pausa(1.4)
+await desplazar(-940, 1.8)
+await pulsar(page.getByRole('button', { name: 'Asistida' }))
+await esperarPantalla()
+cue('Cuando se la nombra, la IA la valora muy bien: aparece en el 98 % y solo un 12,5 % son advertencias.')
+await pausa(1.3)
+await zoom(page.getByText('Aparición asistida', { exact: true }).first(), { dur: 3.4, dy: 1.6 })
+await desplazar(480, 2.6)
+await pausa(1.8)
 
-// ------------------------------------------------------------------ 6 · hallazgos y plan (2:20–2:45)
-await hasta(140, 'hallazgos')
-await pulsar(lateral('Hallazgos'), 0.9)
+// ================================================================== 5 · competencia
+await pulsar(lateral('Competencia'))
 await esperarPantalla()
-await pausa(2.2)
-await desplazar(520, 3.2)
-await pausa(2)
-await pulsar(lateral('Plan'), 0.9)
+cue('La IA recomienda 22 academias que no estaban en el radar.')
+await pausa(1.8)
+await desplazar(640, 3)
+await pausa(1.2)
+await zoom(page.getByRole('heading', { name: 'Marcas recomendadas que no estás monitorizando' }), { dur: 3.6, dx: 0.3, dy: 4 })
+await desplazar(480, 2.6)
+await pausa(1.4)
+
+// ================================================================== 6 · hallazgos y plan
+await pulsar(lateral('Hallazgos'))
 await esperarPantalla()
-await pausa(2.2)
-await desplazar(520, 3.2)
+cue('Cada hallazgo lleva su cifra y sus evidencias. El consultor aprueba en cuatro puntos de control.')
+await pausa(1.1)
+await desplazar(520, 2.8)
+await pausa(1.6)
+await pulsar(lateral('Plan'))
+await esperarPantalla()
+await pausa(1.6)
+await desplazar(520, 2.8)
+await pausa(1.4)
+
+// ================================================================== 7 · propuesta
+await pulsar(lateral('Propuesta'))
+await esperarPantalla()
+cue('Propuesta lista para enviar. Un revisor comprueba que cada cifra existe en los datos: 52 de 52.')
+await pausa(1.2)
+await zoom(page.getByText(/cifras trazables/).first(), { dur: 3.2, dx: 0.4 })
+await desplazar(560, 3)
 await pausa(1.5)
+await desplazar(460, 2.8)
+await pausa(1.2)
+await pulsar(page.getByRole('tab', { name: 'Correo comercial' }))
+await pausa(0.9)
+await pasar(page.getByText(/^Les escribe/).first(), 0.3)   // el cursor acompaña la lectura del correo
+await pausa(1)
+await pasar(page.getByText(/Los asistentes recomiendan 22 marcas/).first(), 0.5)
+await pausa(1)
+await pasar(page.getByRole('button', { name: 'Copiar correo' }), 0.5)
+await pausa(0.8)
 
-// ------------------------------------------------------------------ 7 · propuesta (2:45–3:15)
-await hasta(165, 'propuesta')
-await pulsar(lateral('Propuesta'), 0.9)
+// ================================================================== 8 · resumen con el coste total
+await pulsar(lateral('Resumen'))
 await esperarPantalla()
-await pausa(3)
-await desplazar(560, 4)
-await pausa(3)
-await desplazar(460, 3.5)
-await pausa(2)
-await pulsar(page.getByRole('tab', { name: 'Correo comercial' }), 1)
-await pausa(5)
+cue('Estudio completo con cuatro asistentes: menos de 2 €. El código calcula, la IA interpreta, el consultor decide.')
+await pausa(0.9)
+await pasar(page.getByText('Aparición espontánea', { exact: true }).first(), 0.3, 1.5)
+await pausa(0.9)
+await pasar(page.getByText(/Cifras trazables/i).first(), 0.3, 1.5)
+await pausa(0.9)
+await pasar(page.getByText(/Coste total/).first(), 0.6)
+await pausa(1.4)
 
-// ------------------------------------------------------------------ 8 · resumen con el coste total (3:15–3:30)
-await hasta(195, 'resumen')
-await pulsar(lateral('Resumen'), 0.9)
-await esperarPantalla()
-await pausa(1.5)
-await haciaEl(page.getByText(/Coste total/).first(), 1.2, 0.5)  // el coste total del estudio, bien a la vista
-await pausa(3)
-await desplazar(300, 2.5)
-await pausa(2)
-await hasta(210, 'fin')
-
-const video = page.video()
-await page.close()
-if (video) await video.saveAs(join(SALIDA, 'demo_preload.webm'))
-await context.close()
+const fin = Number((tiempo() + 0.5).toFixed(2))
+await dormir(0.5)
+if (ffmpeg) {
+  ffmpeg.stdin.write('q\n')
+  await new Promise((r) => ffmpeg.on('close', r))
+}
+raton.stdin.write('quit\n')
 await browser.close()
-writeFileSync(join(SALIDA, 'marcas_tiempo.json'), JSON.stringify(marcas, null, 1))
-console.log('vídeo:', join(SALIDA, 'demo_preload.webm'))
-console.table(marcas)
+writeFileSync(join(SALIDA, 'eventos.json'), JSON.stringify({ flash_dur: 0.4, fin, cues, zooms }, null, 1))
+console.log(`listo en ${fin.toFixed(1)} s · ${cues.length} subtítulos · ${zooms.length} zooms`, ENSAYO ? '(ensayo, sin vídeo)' : RAW)

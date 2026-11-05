@@ -104,8 +104,8 @@ def test_los_textos_generados_salen_en_es_es(tmp_path, monkeypatch, otro_sector)
     textos = [h.descripcion for h in run.load_hallazgos()] + [h.titulo for h in run.load_hallazgos()]
     textos += run.load_market().discrepancias_brief + [m.nota for m in run.load_market().marcas]
     for t in textos:
-        assert not re.search(r"(?<![\w.,])\d+\.\d+\s?%", t), t  # nada de «10.0%»
-    assert any(re.search(r"\d+,\d %", t) for t in textos)
+        assert not re.search(r"(?<![\w.,])\d+\.\d+[\s ]?%", t), t  # nada de «10.0%»
+    assert any(re.search(r"\d+,\d[  ]%", t) for t in textos)  # con espacio no separable fuera del kit
 
 
 # ------------------------------------------------------------------ anexo de evidencias
