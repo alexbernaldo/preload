@@ -867,6 +867,17 @@ def build_default_prospect_ficha(
     )
 
 
+def _desglose_ejecuciones(n_total: int, n_esp: int, n_asis_marca: int, marca: str) -> str:
+    """Base de cálculo de la nota metodológica: las ejecuciones se reparten en espontáneas y asistidas, y de estas, las de la marca y las de otras."""
+    n_asis = n_total - n_esp
+    if n_asis <= 0:
+        return f": {n_esp} espontáneas, sin nombrar ninguna marca"
+    return (
+        f": {n_esp} espontáneas (sin nombrar ninguna marca) y {n_asis} asistidas (que nombran una marca), de las cuales {n_asis_marca} nombran a {marca} "
+        f"y las otras {n_asis - n_asis_marca} nombran a otras marcas del estudio"
+    )
+
+
 def seleccionar_hallazgos_prospecto(hallazgos: list[Hallazgo], k: int = 3) -> list[Hallazgo]:
     """Los tres hallazgos más llamativos y accionables para captar: (a) el contraste entre visibilidad asistida alta y espontánea baja,
     (b) los competidores fuera del radar y (c) el más fuerte del resto. Si falta alguno, se rellena por prioridad. Se renumeran H1..H3."""
@@ -943,10 +954,13 @@ def write_prospect(
 
     agencia_txt = (_ajuste("AGENCY_NAME") or "reload.").strip()
     consultor_txt = (_ajuste("CONSULTANT_NAME") or "").strip()
+    # «Les escribe Equipo GEO de reload.»: si el nombre ya acaba en punto no se duplica, y nunca queda a mitad de frase
+    remitente_txt = consultor_txt or f"el equipo de {agencia_txt}"
+    remitente_txt = remitente_txt if remitente_txt.endswith(".") else remitente_txt + "."
     correo_mock = (
         f"**Asunto:** Auditoría de visibilidad de {marca} en ChatGPT, Gemini, Perplexity y Claude\n\n"
         f"Estimado equipo de Dirección de {marca},\n\n"
-        f"En {agencia_txt} hemos realizado un estudio sectorial independiente sobre cómo recomiendan los asistentes "
+        f"{'En ' + agencia_txt + ' hemos realizado' if kit else 'Les escribe ' + remitente_txt + ' Hemos realizado'} un estudio sectorial independiente sobre cómo recomiendan los asistentes "
         f"de IA a {sector_txt} tras analizar {n_total} ejecuciones en ChatGPT, Gemini, "
         f"Perplexity y Claude (nota: diagnóstico elaborado a partir de {'datos públicos y sintéticos del sector' if kit else 'las respuestas de los propios asistentes'}, "
         f"sin brief interno previo de {destino_txt}).\n\n"
@@ -958,7 +972,7 @@ def write_prospect(
         f"Hemos preparado tres intervenciones concretas sobre datos estructurados, contenidos de decisión y "
         f"gestión de objeciones para transformar esas apariciones pasivas en {conversion_txt}. "
         f"¿Tendrían 20 minutos esta semana para revisar el informe completo con sus evidencias?"
-        + (f"\n\nUn saludo,\n{consultor_txt}\n{agencia_txt}" if consultor_txt else "")
+        + (f"{chr(10)}{chr(10)}Un saludo,{chr(10)}{consultor_txt}" + ("" if agencia_txt.lower() in consultor_txt.lower() else f"{chr(10)}{agencia_txt}") if consultor_txt else "")
     )
 
     por_motor_txt = ", ".join(
@@ -1005,11 +1019,17 @@ def write_prospect(
         use_cache=use_cache,
     )
 
+    t1a = tablas.get("T1_asistida")
+    fila_a = t1a[t1a["marca"] == marca] if t1a is not None and len(t1a) else None
+    n_asis_marca = int(fila_a["n"].iloc[0]) if fila_a is not None and len(fila_a) else 0  # asistidas que nombran a la marca del prospecto
+
     secciones = {
         "0. Nota metodológica (Modo Prospecto sin brief)": (
             f"Esta auditoría de captación para **{marca}** se ha generado sin brief interno, "
             f"construyendo la ficha base a partir del catálogo público del sector (`marcas.csv`) "
-            f"y de las {n_total} ejecuciones del estudio{' sintético' if kit else ''} GEO."
+            f"y de las {n_total} ejecuciones del estudio{' sintético' if kit else ''} GEO"
+            + (_desglose_ejecuciones(n_total, n_esp, n_asis_marca, marca) if not kit else "")
+            + "."
         ),
         "1. Gancho": prosp_out.gancho,
         "2. Oportunidad (3 hallazgos clave)": prosp_out.oportunidad,
@@ -1020,7 +1040,8 @@ def write_prospect(
 
     contexto_cifras = {
         "metrics": metrics_prosp,
-        "estudio": {"ejecuciones": n_total, "ejecuciones_espontaneas": n_esp, "marcas": n_marcas},  # cifras que cita la nota metodológica
+        "estudio": {"ejecuciones": n_total, "ejecuciones_espontaneas": n_esp, "ejecuciones_asistidas": n_total - n_esp,
+                    "asistidas_de_la_marca": n_asis_marca, "asistidas_de_otras_marcas": n_total - n_esp - n_asis_marca, "marcas": n_marcas},  # cifras que cita la nota metodológica
         "tablas": tablas,
         "hallazgos": hallazgos_prosp,
         "plan": plan_prosp,
@@ -1047,6 +1068,8 @@ def write_prospect(
         "coste_estimado_llm_eur": stats["estimated_cost_eur"],
         "sin_brief": True,
         "datos_sinteticos": bool(kit),
+        "estudio": {"ejecuciones": n_total, "ejecuciones_espontaneas": n_esp, "ejecuciones_asistidas": n_total - n_esp,
+                    "asistidas_de_la_marca": n_asis_marca, "asistidas_de_otras_marcas": n_total - n_esp - n_asis_marca, "marcas": n_marcas},
     }
 
     return Propuesta(

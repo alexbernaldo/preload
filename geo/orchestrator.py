@@ -680,6 +680,9 @@ class Run:
                 "plan": plan,
                 "ficha": ficha,
                 "agregados_plan": plan_aggregates(plan),
+                # el prospecto cita la base de ejecuciones y sus propios tres hallazgos (no los siete del análisis)
+                "estudio": propuesta.metadatos.get("estudio"),
+                "hallazgos_propuesta": list(propuesta.hallazgos),
             }
             rev = compliance(
                 "\n\n".join(propuesta.secciones.values()),

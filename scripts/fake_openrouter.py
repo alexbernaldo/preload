@@ -194,7 +194,9 @@ def _gen_writer_prospect(payload: dict) -> dict:
     )
     firma = payload.get("firma") or {}
     if firma.get("consultor"):
-        cuerpo += f"\n\nUn saludo,\n{firma['consultor']}\n{firma.get('agencia', '')}"
+        cuerpo += f"{chr(10)}{chr(10)}Un saludo,{chr(10)}{firma['consultor']}"
+        if str(firma.get("agencia", "")).lower() not in str(firma["consultor"]).lower():
+            cuerpo += f"{chr(10)}{firma.get('agencia', '')}"
     return {"gancho": gancho, "oportunidad": oportunidad, "que_hariamos": que,
             "correo_comercial": f"**Asunto:** Auditoría de visibilidad de {marca} en asistentes de IA\n\n{cuerpo}"}
 

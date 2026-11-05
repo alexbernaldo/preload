@@ -74,3 +74,34 @@ def test_en_prospecto_la_competencia_habla_de_ficha_y_no_de_brief(client, fake_o
     pid = _prospecto_completo(client)
     mercado = client.get(f"/api/projects/{pid}/market").json()
     assert mercado["discrepancias_brief"] and not any("el brief" in d for d in mercado["discrepancias_brief"]), mercado["discrepancias_brief"]
+
+
+def test_la_nota_metodologica_cuadra_la_base_de_ejecuciones(client, fake_openrouter):
+    import re
+
+    pid = _prospecto_completo(client)
+    prop = client.get(f"/api/projects/{pid}/proposal").json()
+    nota = next(s["markdown"] for s in prop["secciones"] if s["titulo"].startswith("0."))
+    m = re.search(r"de las (\d+) ejecuciones del estudio GEO: (\d+) espontáneas .* y (\d+) asistidas .* de las cuales (\d+) nombran a .* y las otras (\d+) nombran a otras marcas", nota)
+    assert m, nota
+    total, esp, asis, marca, otras = map(int, m.groups())
+    assert esp + asis == total and marca + otras == asis and marca > 0
+    assert prop["sello"]["cifras_no_trazables"] == 0, [(i["tipo"], i["texto"][:120]) for i in prop["sello"]["incidencias"]]  # las cifras de la nota son trazables
+
+
+def test_desglose_de_la_base_de_international_house():
+    from geo.writer import _desglose_ejecuciones
+
+    t = _desglose_ejecuciones(192, 80, 64, "International House Madrid")
+    assert "80 espontáneas" in t and "112 asistidas" in t and "64 nombran a International House Madrid" in t and "las otras 48" in t
+
+
+def test_la_agencia_no_queda_a_mitad_de_frase_en_el_correo(client, fake_openrouter, monkeypatch):
+    import re
+
+    monkeypatch.setenv("AGENCY_NAME", "reload.")
+    monkeypatch.setenv("CONSULTANT_NAME", "Equipo GEO de reload.")
+    pid = _prospecto_completo(client)
+    cuerpo = client.get(f"/api/projects/{pid}/proposal").json()["correo"]["cuerpo"]
+    assert not re.search(r"reload\.\s+[a-záéíóúñ]", cuerpo), cuerpo  # el punto de «reload.» no cierra una frase que sigue en minúscula
+    assert cuerpo.rstrip().endswith("Equipo GEO de reload.") and cuerpo.count("reload.") <= 2
