@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextvars
 import os
 from pathlib import Path
 from typing import Any
@@ -40,9 +41,33 @@ DEFAULTS: dict[str, str] = {
     "LLM_MAX_TOKENS": "10000",  # tope de salida de las llamadas JSON del análisis (solo se paga lo generado)
     "ENGINE_MAX_TOKENS": "3000",
     "ENGINE_MAX_TOKENS_GEMINI": "4000",
+    # Modo compartido (la app se enseña a un invitado a través de un túnel; ver docs/compartir.md)
+    "HOSTED": "0",
+    "ACCESS_CODE_HASH": "",  # hash del código de acceso (scripts/generar_codigo_acceso.py)
+    "SESSION_HOURS": "48",
+    "SHARED_BUDGET_EUR": "1.0",  # tope total de gasto con la clave del anfitrión en modo compartido
+    "SHARED_EXAMPLES": "Auditoría GEO · International House Madrid",  # proyectos de ejemplo en solo lectura (separados por «|»); el del kit siempre lo es
 }
 
 SECRET_KEYS: set[str] = {"OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "OPENAI_API_KEY"}
+
+# Clave de OpenRouter de la sesión de un invitado (solo en memoria, nunca en .env ni en logs). Se propaga con el contexto
+# de la petición y del trabajo que lanza; ninguna otra sesión la ve.
+_CLAVE_SESION: contextvars.ContextVar[str | None] = contextvars.ContextVar("clave_openrouter_sesion", default=None)
+
+
+def clave_sesion() -> str | None:
+    """Clave propia del invitado en el contexto actual, si la ha puesto."""
+    return _CLAVE_SESION.get() or None
+
+
+def fijar_clave_sesion(clave: str | None) -> contextvars.Token:
+    return _CLAVE_SESION.set((clave or "").strip() or None)
+
+
+def hosted() -> bool:
+    """Modo compartido: solo si la variable HOSTED lo activa; en local todo sigue igual."""
+    return os.environ.get("HOSTED", DEFAULTS["HOSTED"]).strip().lower() in ("1", "true", "si", "sí", "on")
 
 
 def _strip_inline_comment(value: str) -> str:
@@ -52,6 +77,10 @@ def _strip_inline_comment(value: str) -> str:
 
 
 def get(key: str) -> str:
+    if key == "OPENROUTER_API_KEY" and clave_sesion():
+        return clave_sesion() or ""
+    if key == "PRESENTATION_MODE" and hosted():
+        return "1"  # el invitado siempre ve el modo presentación
     raw = os.environ.get(key)
     if raw is None:
         raw = DEFAULTS.get(key, "")

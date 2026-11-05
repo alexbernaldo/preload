@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Hallazgo } from '@/api/types'
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { Button, Chip, Dialog, EvidenceLink, Input, OriginTag, SourceNote, Textarea } from '@/components'
 import { formatValor } from '@/features/data/common'
 import type { FindingPatch } from './api'
@@ -21,6 +22,7 @@ export function HallazgoCard({ hallazgo: h, ocupado, onPatch }: {
   ocupado: boolean
   onPatch: (cambio: FindingPatch) => void
 }) {
+  const soloLectura = useEsSoloLectura()
   const estado = estadoHallazgo(h)
   const [editando, setEditando] = useState(false)
   const [titulo, setTitulo] = useState(h.titulo)
@@ -69,9 +71,13 @@ export function HallazgoCard({ hallazgo: h, ocupado, onPatch }: {
         {verEvidencias ? 'Ocultar evidencias' : 'Ver evidencias'}
       </Button>
       <span className="finding-spacer" />
-        <Button size="sm" onClick={() => onPatch({ aprobado: true })} disabled={ocupado || estado === 'aprobado'}>Aprobar</Button>
-        <Button size="sm" variant="ghost" onClick={() => setDescartando(true)} disabled={ocupado || estado === 'descartado'}>Descartar</Button>
-        <Button size="sm" variant="ghost" onClick={() => setEditando(true)} disabled={ocupado || editando}>Editar título</Button>
+        {!soloLectura && (
+          <>
+            <Button size="sm" onClick={() => onPatch({ aprobado: true })} disabled={ocupado || estado === 'aprobado'}>Aprobar</Button>
+            <Button size="sm" variant="ghost" onClick={() => setDescartando(true)} disabled={ocupado || estado === 'descartado'}>Descartar</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditando(true)} disabled={ocupado || editando}>Editar título</Button>
+          </>
+        )}
       </footer>
       {verEvidencias && (
         <ul className="finding-evidence" aria-label={`Evidencias de ${h.id}`}>

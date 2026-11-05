@@ -7,6 +7,9 @@ import { useTheme } from '@/lib/theme'
 import { Avatar, Chip, Logo, type Tone } from './display'
 import { Button, Drawer } from './primitives'
 import { ProgressPanel, useLiveProgress } from './ProgressPanel'
+import { BarraCompartido } from '@/features/acceso/BarraCompartido'
+import { useSoloLectura } from '@/features/acceso/api'
+import { SoloLecturaProvider } from '@/lib/soloLectura'
 
 type Section = { to: string; label: string; icon: LucideIcon; end?: boolean; checkpoint?: 'ficha' | 'competencia' | 'hallazgos' | 'plan' }
 
@@ -123,6 +126,7 @@ function ProjectSidebar({ id }: { id: string }) {
 export function Shell() {
   const match = useMatch('/proyectos/:id/*')
   const projectId = match?.params.id && match.params.id !== 'nuevo' ? match.params.id : null
+  const soloLectura = useSoloLectura(projectId ?? undefined)
   return (
     <div className="shell">
       <header className="topbar">
@@ -140,9 +144,15 @@ export function Shell() {
           <ThemeToggle />
         </div>
       </header>
+      <BarraCompartido />
       <div className="shell-body" data-project={projectId ? 'true' : undefined}>
         {projectId && <ProjectSidebar id={projectId} />}
-        <main className="main" id="contenido"><Outlet /></main>
+        <main className="main" id="contenido">
+          <SoloLecturaProvider valor={soloLectura}>
+            {soloLectura && <p role="note" style={{ margin: '0 0 16px', padding: '8px 12px', border: '1px solid var(--border)', borderRadius: 8, fontSize: '0.875rem' }}>Proyecto de ejemplo en solo lectura. Crea un proyecto propio para probar la herramienta.</p>}
+            <Outlet />
+          </SoloLecturaProvider>
+        </main>
       </div>
     </div>
   )

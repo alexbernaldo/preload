@@ -1,3 +1,4 @@
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { useEffect, useId, type ReactNode } from 'react'
 import { useController, useForm, type Control, type FieldPath } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
@@ -80,10 +81,11 @@ export function FichaForm({ valores, faltantes, origenCampos, guardando, onSubmi
   }
 
   const situacion = Object.keys(valores.situacion_digital)
+  const soloLectura = useEsSoloLectura()
 
   return (
     <form className="ficha-form" onSubmit={handleSubmit(onSubmit)} noValidate aria-label="Ficha de la marca">
-      <fieldset>
+      <fieldset disabled={soloLectura}>
         <legend>Identidad</legend>
         {texto('marca', 'Marca')}
         {texto('web', 'Web', { ayuda: 'Dirección completa, con https://.' })}
@@ -129,7 +131,7 @@ export function FichaForm({ valores, faltantes, origenCampos, guardando, onSubmi
         {texto('audiencia', 'Audiencia')}
         {texto('formato', 'Formato')}
       </fieldset>
-      <Button type="submit" variant="primary" disabled={!formState.isDirty || guardando}>{guardando ? 'Guardando…' : 'Guardar cambios'}</Button>
+      {!soloLectura && <Button type="submit" variant="primary" disabled={!formState.isDirty || guardando}>{guardando ? 'Guardando…' : 'Guardar cambios'}</Button>}
     </form>
   )
 }

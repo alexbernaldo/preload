@@ -1,3 +1,4 @@
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -19,6 +20,7 @@ function Editor({ id, inicial, aprobado, prospecto }: { id: string; inicial: Con
   const [borrador, setBorrador] = useState<ContrasteMercado>(inicial)
   const [confirmando, setConfirmando] = useState(false)
   const guardar = useSaveMarket(id)
+  const soloLectura = useEsSoloLectura()
   const aprobar = useApproveCheckpoint(id)
   const recalcular = useRecompute(id)
   const descubiertas = useDiscovered(id)
@@ -66,12 +68,14 @@ function Editor({ id, inicial, aprobado, prospecto }: { id: string; inicial: Con
       <Panel
         title="Marcas del estudio"
         actions={
-          <Button
-            disabled={!sucio || guardar.isPending}
-            onClick={() => (aprobado ? setConfirmando(true) : guardar.mutate(borrador))}
-          >
-            Guardar cambios
-          </Button>
+          soloLectura ? undefined : (
+            <Button
+              disabled={!sucio || guardar.isPending}
+              onClick={() => (aprobado ? setConfirmando(true) : guardar.mutate(borrador))}
+            >
+              Guardar cambios
+            </Button>
+          )
         }
       >
         {confirmando && <RecalcConfirm id={id} cambio="market" onConfirm={(p, c) => void guardarYRecalcular(p, c)} onCancel={() => setConfirmando(false)} />}

@@ -6,6 +6,7 @@ import json
 import math
 import shutil
 import threading
+import contextvars
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -366,7 +367,7 @@ def run_study(
     if on_progress:
         on_progress(PASO, 0, total)
     with ThreadPoolExecutor(max_workers=workers) as pool:
-        futs = [pool.submit(_tarea, t) for t in tareas]
+        futs = [pool.submit(contextvars.copy_context().run, _tarea, t) for t in tareas]
         for fut in as_completed(futs):
             out = fut.result()
             if out is None:

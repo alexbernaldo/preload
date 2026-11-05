@@ -1,3 +1,4 @@
+import { useAcceso } from '@/features/acceso/api'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -34,6 +35,7 @@ function ProjectStatusChip({ status }: { status: string }) {
 }
 
 export default function ProyectosPage() {
+  const { data: acceso } = useAcceso()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [q, setQ] = useState('')
@@ -227,10 +229,14 @@ export default function ProyectosPage() {
                 </div>
               </div>
               <div className="project-actions">
-                <Button variant="ghost" size="sm" onClick={() => mutDuplicate.mutate(p.id)}>Duplicar</Button>
-                <Button variant="ghost" size="sm" onClick={() => { setRenombrando(p); setNuevoNombre(p.nombre) }}>Renombrar</Button>
-                <Button variant="ghost" size="sm" onClick={() => mutArchive.mutate({ id: p.id, archivado: !p.archivado })}>{p.archivado ? 'Desarchivar' : 'Archivar'}</Button>
-                <Button variant="ghost" size="sm" data-tone="bad" onClick={() => { setBorrando(p); setConfirmBorrado('') }}>Borrar</Button>
+                {!(acceso?.hosted && acceso.ejemplos?.includes(p.id)) && (
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => mutDuplicate.mutate(p.id)}>Duplicar</Button>
+                    <Button variant="ghost" size="sm" onClick={() => { setRenombrando(p); setNuevoNombre(p.nombre) }}>Renombrar</Button>
+                    <Button variant="ghost" size="sm" onClick={() => mutArchive.mutate({ id: p.id, archivado: !p.archivado })}>{p.archivado ? 'Desarchivar' : 'Archivar'}</Button>
+                    <Button variant="ghost" size="sm" data-tone="bad" onClick={() => { setBorrando(p); setConfirmBorrado('') }}>Borrar</Button>
+                  </>
+                )}
                 <Button size="sm" onClick={() => navigate(`/proyectos/${p.id}`)}>Abrir <ArrowRight size={14} strokeWidth={1.75} aria-hidden /></Button>
               </div>
             </article>

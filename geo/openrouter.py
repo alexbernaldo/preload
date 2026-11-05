@@ -10,7 +10,9 @@ from typing import Any
 
 import requests
 
-from geo.settings import get, get_float
+from collections.abc import Callable
+
+from geo.settings import clave_sesion, get, get_float
 
 try:  # usa el almacén de certificados del sistema (redes con inspección TLS); sin el paquete se usa el de certifi
     import truststore
@@ -51,9 +53,18 @@ def _base_url() -> str:
     return (os.getenv("OPENROUTER_BASE_URL") or get("OPENROUTER_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
 
 
+# Ganchos del modo compartido (los pone backend/services/compartido.py): comprueban el tope antes de cada llamada con la clave
+# del anfitrión y apuntan su coste después. Con la clave propia del invitado no se llaman.
+GUARDIA_GASTO: Callable[[], None] | None = None
+REGISTRO_GASTO: Callable[[float], None] | None = None
+
+
 def _api_key(api_key: str | None) -> str:
     if api_key is not None:
         return api_key.strip()
+    propia = clave_sesion()
+    if propia:
+        return propia
     env = os.getenv("OPENROUTER_API_KEY")
     if env is not None and env.strip() != "":
         return env.strip()
@@ -154,6 +165,10 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
     key = _api_key(api_key)
     if not key:
         raise OpenRouterError("Falta OPENROUTER_API_KEY.", status=401, retryable=False)
+
+    con_clave_del_anfitrion = api_key is None and not clave_sesion()
+    if con_clave_del_anfitrion and GUARDIA_GASTO is not None:
+        GUARDIA_GASTO()
 
     url = f"{_base_url()}/chat/completions"
     payload: dict[str, Any] = {
@@ -265,6 +280,8 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
         tok_out = int(usage.get("completion_tokens") or 0)
         cost = usage.get("cost")
         cost_usd = float(cost) if cost is not None else None
+        if con_clave_del_anfitrion and REGISTRO_GASTO is not None and cost_usd:
+            REGISTRO_GASTO(cost_usd * get_float("USD_EUR"))
         citations = _extract_citations(data)
         model_ret = data.get("model") or model
         return ChatResult(text=text, model=model_ret, tokens_in=tok_in, tokens_out=tok_out, cost_usd=cost_usd, citations=citations, raw=data,

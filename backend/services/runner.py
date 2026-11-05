@@ -18,7 +18,7 @@ from geo import settings as gs
 from geo.llm import get_llm_stats, reset_llm_stats
 
 from backend.errors import api_error, conflict, locked, not_found, unprocessable
-from backend.services import engine, estimates, inputs, models_check, study_files as sf
+from backend.services import compartido, engine, estimates, inputs, models_check, study_files as sf
 from backend.services.events import EventBus
 from backend.services.pipeline import ANALYSIS_STEPS, MOTORES, CHECKPOINTS, CHECKPOINT_TITLES, LIVE_STEPS, STEP_NAMES, STEP_TO_CHECKPOINT, steps_from
 from backend.services.store import ProjectStore, atomic_write_json, now_iso, read_json
@@ -40,6 +40,7 @@ class _Job:
         self.counter: dict[str, Any] | None = None
         self.live: dict[str, dict[str, Any]] = {}
         self.thread: threading.Thread | None = None
+        self.clave: str | None = None
 
     @property
     def alive(self) -> bool:
@@ -217,6 +218,7 @@ class JobRunner:
             self.store.update(pid, estado="en_ejecucion")
             self._save_job_info(pid, error=None, coste_confirmado=bool(confirmo_coste or reuse_confirmation or info.get("coste_confirmado")),
                                 **({"elapsed_s": 0.0, "coste_eur": 0.0, "llamadas": 0, "live": {}} if kind == "run" else {}))
+            job.clave = gs.clave_sesion()  # la clave propia del invitado que lanza el trabajo (solo en memoria)
             job.thread = threading.Thread(target=self._execute, args=(job, provider, live), name=f"job-{pid}", daemon=True)
             job.thread.start()
         return self.progress(pid)
@@ -276,6 +278,7 @@ class JobRunner:
             est = estimates.total_estimate(self.store, pid, live=live)
         else:
             est = estimates.analysis_estimate(self.store, pid, steps=self._steps_to_reset(kind, desde_paso, paso))
+        compartido.comprobar_lanzamiento(float(est.get("total_eur", 0.0)))  # tope del modo compartido (solo con la clave del anfitrión)
         if est["supera_tope"]:
             raise unprocessable("supera_tope", f"La estimación ({est['total_eur']:.2f} €) supera el tope de gasto ({est['tope_eur']:.2f} €). Ajusta el estudio o el tope en Ajustes.",
                                 {"total_eur": est["total_eur"], "tope_eur": est["tope_eur"]})
@@ -312,6 +315,7 @@ class JobRunner:
         pid = job.pid
         estado, error = "completado", None
         hooks = _Hooks(self, job)
+        gs.fijar_clave_sesion(job.clave)  # este hilo y los suyos usan la clave del invitado que lo lanzó
         try:
             reset_llm_stats()
             if live:

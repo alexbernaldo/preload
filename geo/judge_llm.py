@@ -1,5 +1,6 @@
 """Juez basado en LLM con validación de esquemas y garantías por código (F4)."""
 
+import contextvars
 import hashlib
 import json
 import os
@@ -210,6 +211,7 @@ def judge_llm(
             future_map = {}
             for ej_id, pr in present_by_ej.items():
                 fut = executor.submit(
+                    contextvars.copy_context().run,  # el hilo hereda la clave de la sesión
                     _judge_one,
                     ej_id,
                     pr,

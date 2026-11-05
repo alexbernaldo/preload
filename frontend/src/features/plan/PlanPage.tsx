@@ -1,3 +1,4 @@
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button, Chart, Chip, CheckpointBar, EmptyState, ErrorState, PageHeader, Panel, PendingState } from '@/components'
@@ -68,6 +69,7 @@ export default function PlanPage() {
     })
   }
 
+  const soloLectura = useEsSoloLectura()
   const acciones = draft.acciones
   const presupuesto = server.presupuesto_max_eur ?? null
 
@@ -80,9 +82,11 @@ export default function PlanPage() {
         actions={
           <div className="flex items-center gap-3">
             {dirty && <Chip tone="warn">Cambios sin guardar</Chip>}
-            <Button className="rounded border border-[var(--brand-project)] px-3 py-1.5 text-sm disabled:opacity-50" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
-              {save.isPending ? 'Guardando…' : 'Guardar cambios'}
-            </Button>
+            {!soloLectura && (
+              <Button className="rounded border border-[var(--brand-project)] px-3 py-1.5 text-sm disabled:opacity-50" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
+                {save.isPending ? 'Guardando…' : 'Guardar cambios'}
+              </Button>
+            )}
             {dirty && <Button className="rounded border border-[var(--brand-neutral)]/40 px-3 py-1.5 text-sm" onClick={() => setDraft(server.plan)}>Descartar cambios</Button>}
           </div>
         }

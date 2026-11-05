@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 from typing import Any
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from backend.api_models import FichaResponse, Project, ProjectCreate, ProjectPatch
 from backend.deps import get_store
 from backend.errors import api_error, unprocessable
-from backend.services import results
+from backend.services import compartido, results
 from backend.services.store import ProjectStore
 from geo.schemas import FichaMarca
 
@@ -17,21 +17,28 @@ router = APIRouter()
 
 @router.get("/projects", response_model=list[Project], summary="Lista de proyectos")
 def get_projects(
+    request: Request,
     estado: str | None = None,
     q: str | None = None,
     archivados: bool = False,
     store: ProjectStore = Depends(get_store),
 ) -> Any:
     projects = store.list(estado=estado, q=q, archivados=archivados)
+    if compartido.activo():  # el invitado ve los ejemplos y sus propios proyectos
+        sid, ejemplos = getattr(request.state, "sesion", None), compartido.ids_ejemplo(store)
+        projects = [p for p in projects if p["id"] in ejemplos or (sid and p.get("propietario") == sid)]
     return [store.view(p["id"]) for p in projects]
 
 
 @router.post("/projects", response_model=Project, status_code=status.HTTP_201_CREATED, summary="Crea un borrador")
 def post_projects(
     body: ProjectCreate,
+    request: Request,
     store: ProjectStore = Depends(get_store),
 ) -> Any:
     p = store.create(body.nombre, body.tipo)
+    if compartido.activo():
+        store.update(p["id"], propietario=getattr(request.state, "sesion", None))
     return store.view(p["id"])
 
 
@@ -75,9 +82,12 @@ def delete_projects_id(
 @router.post("/projects/{id}/duplicate", response_model=Project, status_code=status.HTTP_201_CREATED, summary="Duplica entradas y configuración")
 def post_projects_id_duplicate(
     id: str,
+    request: Request,
     store: ProjectStore = Depends(get_store),
 ) -> Any:
     dup = store.duplicate(id)
+    if compartido.activo():
+        store.update(dup["id"], propietario=getattr(request.state, "sesion", None))
     return store.view(dup["id"])
 
 

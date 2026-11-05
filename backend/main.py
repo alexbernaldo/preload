@@ -11,7 +11,9 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from backend.api_models import Health
 from backend.deps import VERSION, get_runner, get_store
-from backend.routers import checkpoints, estimates, exports, inputs, projects, results, run, settings, study, traces
+from backend.middleware_compartido import MiddlewareCompartido
+from backend.routers import acceso, checkpoints, estimates, exports, inputs, projects, results, run, settings, study, traces
+from backend.services import compartido
 from backend.services.example import ensure_example
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,6 +22,9 @@ FRONTEND_DIST = ROOT / "frontend" / "dist"
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    compartido.instalar()
+    if compartido.activo() and not compartido.hay_codigo():
+        logging.getLogger(__name__).error("HOSTED=1 sin ACCESS_CODE_HASH: nadie podrá entrar. Genera el código con scripts/generar_codigo_acceso.py")
     try:
         ensure_example(get_store(), get_runner())
     except Exception:  # el ejemplo nunca impide arrancar la aplicación
@@ -27,7 +32,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     yield
 
 
-app = FastAPI(title="Preload API", version=VERSION, docs_url="/api/docs", openapi_url="/api/openapi.json", lifespan=lifespan)
+_COMPARTIDO = compartido.activo()  # en modo compartido no hay documentación de la API
+app = FastAPI(title="Preload API", version=VERSION, docs_url=None if _COMPARTIDO else "/api/docs",
+              openapi_url=None if _COMPARTIDO else "/api/openapi.json", redoc_url=None, lifespan=lifespan)
+app.add_middleware(MiddlewareCompartido)
 
 
 def _error(status: int, code: str, message: str, detail: dict | None = None) -> JSONResponse:
@@ -52,7 +60,7 @@ def health() -> Health:
     return Health(ok=True, version=VERSION)
 
 
-for module in (projects, inputs, study, run, checkpoints, results, exports, settings, estimates, traces):
+for module in (acceso, projects, inputs, study, run, checkpoints, results, exports, settings, estimates, traces):
     app.include_router(module.router, prefix="/api")
 
 SIN_CACHE = {"Cache-Control": "no-cache"}  # el navegador revalida index.html cada vez (los assets llevan hash)

@@ -5,6 +5,7 @@ import { Button, Chip, CostConfirm, EmptyState, ErrorState, Markdown, OriginTag,
 import { useProgress } from '@/api/hooks'
 import { isPending } from '@/features/plan/http'
 import { formatNum } from '@/lib/format'
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { exportUrl, type Proposal, useProposal, useRegenerate, useRegenerateEstimate } from './api'
 import { MetadataAnnex } from './MetadataAnnex'
 import { Seal } from './Seal'
@@ -76,6 +77,7 @@ export default function PropuestaPage() {
   const { id = '' } = useParams()
   const q = useProposal(id)
   const [confirming, setConfirming] = useState(false)
+  const soloLectura = useEsSoloLectura()
   const estimate = useRegenerateEstimate(id, confirming)
   const regenerate = useRegenerate(id)
   const progress = useProgress(id)
@@ -108,7 +110,7 @@ export default function PropuestaPage() {
         description={`${p.marca} · ${p.modo === 'prospecto' ? 'modo prospecto' : 'modo cliente'} · ${formatNum(p.secciones.filter((x) => !/^anexo/i.test(x.titulo)).length)} secciones`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button className={`${link} disabled:opacity-50`} disabled={running || regenerate.isPending} onClick={() => setConfirming(true)}>Regenerar redacción</Button>
+            {!soloLectura && <Button className={`${link} disabled:opacity-50`} disabled={running || regenerate.isPending} onClick={() => setConfirming(true)}>Regenerar redacción</Button>}
             {(p.exportaciones ?? []).includes('docx') && <a className={link} href={exportUrl(id, 'docx')} download>Descargar .docx</a>}
             {(p.exportaciones ?? []).includes('md') && <a className={link} href={exportUrl(id, 'md')} download>Descargar .md</a>}
           </div>

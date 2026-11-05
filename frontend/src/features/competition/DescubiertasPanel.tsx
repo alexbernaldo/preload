@@ -5,6 +5,7 @@ import { Button, Checkbox, ErrorState, Panel } from '@/components'
 import { useRecompute } from '@/features/data/checkpoints'
 import { RecalcConfirm } from '@/features/data/RecalcConfirm'
 import { conPlural, formatNum } from '@/lib/format'
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { useAddDiscovered, useDiscovered } from './api'
 
 type Candidata = components['schemas']['DiscoveredBrands']['candidatas'][number]
@@ -12,6 +13,7 @@ type Candidata = components['schemas']['DiscoveredBrands']['candidatas'][number]
 /** Marcas que los asistentes recomiendan y el estudio no monitoriza (nivel 2 del reto: descubrimiento de competidores). */
 export function DescubiertasLista({ id, candidatas, aviso, onAnadir }: { id: string; candidatas: Candidata[]; aviso?: string | null; onAnadir: (nombres: string[]) => void }) {
   const [elegidas, setElegidas] = useState<string[]>([])
+  const soloLectura = useEsSoloLectura()
   const alternar = (n: string, c: boolean) => setElegidas((e) => (c ? [...e, n] : e.filter((x) => x !== n)))
   if (candidatas.length === 0) return <p>Los asistentes no han recomendado marcas nuevas en las respuestas.</p>
   return (
@@ -39,7 +41,7 @@ export function DescubiertasLista({ id, candidatas, aviso, onAnadir }: { id: str
           ))}
         </tbody>
       </table>
-      <p><Button variant="primary" disabled={elegidas.length === 0} onClick={() => onAnadir(elegidas)}>{`Añadir al estudio y recalcular (${formatNum(elegidas.length)})`}</Button></p>
+      {!soloLectura && <p><Button variant="primary" disabled={elegidas.length === 0} onClick={() => onAnadir(elegidas)}>{`Añadir al estudio y recalcular (${formatNum(elegidas.length)})`}</Button></p>}
     </>
   )
 }
