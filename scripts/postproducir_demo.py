@@ -60,6 +60,15 @@ def expresiones_zoom(zooms: list[dict], corte: float) -> tuple[str, str, str]:
     return z, cx, cy
 
 
+def filtro_burbujas(burbujas: list[dict], corte: float) -> str:
+    """Difumina de forma suave la esquina inferior izquierda mientras Chrome enseña la vista previa de un enlace."""
+    if not burbujas:
+        return ""
+    activo = "+".join(f"between(t,{max(0.0, b['t0'] - corte):.2f},{max(0.0, b['t1'] - corte):.2f})" for b in burbujas)
+    return (f"split=2[base][fx];[fx]crop=560:34:0:1046,gblur=sigma=11[desenfoque];"
+            f"[base][desenfoque]overlay=0:1046:enable='{activo}'")
+
+
 def filtro_zoom(zooms: list[dict], corte: float) -> str:
     if not zooms:
         return "null"
@@ -94,6 +103,9 @@ def main() -> None:
     duracion = ev["fin"] - MARGEN_DESTELLO
     escribir_srt(ev["cues"], ev["fin"], MARGEN_DESTELLO, carpeta / "demo_preload.srt")
     zoom = filtro_zoom(ev["zooms"], MARGEN_DESTELLO)
+    burbujas = filtro_burbujas(ev.get("burbujas", []), MARGEN_DESTELLO)
+    if burbujas:
+        zoom = f"{burbujas},{zoom}"
     comunes = ["-y", "-loglevel", "error", "-ss", f"{inicio:.3f}", "-t", f"{duracion:.3f}", "-i", str(raw)]
     codec = ["-r", "60", "-c:v", "libx264", "-preset", "medium", "-crf", "16", "-pix_fmt", "yuv420p", "-movflags", "+faststart"]
     subprocess.run([FF, *comunes, "-vf", zoom, *codec, "demo_preload.mp4"], cwd=carpeta, check=True)

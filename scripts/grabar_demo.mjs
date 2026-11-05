@@ -53,6 +53,10 @@ let T0 = Date.now()
 const tiempo = () => (Date.now() - T0) / 1000
 const cues = []
 const zooms = []
+// Intervalos en que Chrome enseña la vista previa del enlace (esquina inferior izquierda): el montaje los difumina
+const burbujas = []
+let burbujaDesde = null
+const cerrarBurbuja = (extra = 0.3) => { if (burbujaDesde !== null) { burbujas.push({ t0: Number(Math.max(0, burbujaDesde - 0.25).toFixed(2)), t1: Number((tiempo() + extra).toFixed(2)) }); burbujaDesde = null } }
 
 // ---------------------------------------------------------------- movimiento humano
 async function ir(x, y) {
@@ -60,7 +64,9 @@ async function ir(x, y) {
   const d = Math.hypot(x - o.x, y - o.y)
   if (d < 3) return
   const dur = Math.min(1.35, Math.max(0.42, 0.38 + d / 1500)) * azar(0.92, 1.12) // más distancia, más velocidad punta y más duración
+  cerrarBurbuja(0.15) // el cursor sale del enlace en el que estaba
   await orden(`move ${x.toFixed(1)} ${y.toFixed(1)} ${dur.toFixed(3)}`)
+  if (await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('a[href]'), { x, y })) burbujaDesde = tiempo()
 }
 async function caja(loc) {
   const b = await loc.boundingBox()
@@ -106,6 +112,7 @@ async function pulsar(loc) {
   await ir(b.x + b.width * azar(0.35, 0.65), b.y + b.height * azar(0.4, 0.6))
   await dormir(azar(0.22, 0.42)) // hover breve antes del clic
   await orden('click')
+  cerrarBurbuja(0.5) // al navegar desaparece la vista previa
 }
 async function pasar(loc, dx = 0.5, dy = 0.5) {
   await visible(loc)
@@ -281,7 +288,7 @@ await pulsar(page.getByRole('tab', { name: 'Correo comercial' }))
 await pausa(0.9)
 await pasar(page.getByText(/^Les escribe/).first(), 0.3)   // el cursor acompaña la lectura del correo
 await pausa(1)
-await pasar(page.getByText(/Los asistentes recomiendan 22 marcas/).first(), 0.5)
+await pasar(page.getByText(/Cuando se nombra a la academia/).first(), 0.5)
 await pausa(1)
 await pasar(page.getByRole('button', { name: 'Copiar correo' }), 0.5)
 await pausa(0.8)
@@ -306,5 +313,6 @@ if (ffmpeg) {
 }
 raton.stdin.write('quit\n')
 await browser.close()
-writeFileSync(join(SALIDA, 'eventos.json'), JSON.stringify({ flash_dur: 0.4, fin, cues, zooms }, null, 1))
-console.log(`listo en ${fin.toFixed(1)} s · ${cues.length} subtítulos · ${zooms.length} zooms`, ENSAYO ? '(ensayo, sin vídeo)' : RAW)
+cerrarBurbuja()
+writeFileSync(join(SALIDA, 'eventos.json'), JSON.stringify({ flash_dur: 0.4, fin, cues, zooms, burbujas }, null, 1))
+console.log(`listo en ${fin.toFixed(1)} s · ${cues.length} subtítulos · ${zooms.length} zooms · ${burbujas.length} vistas previas de enlace`, ENSAYO ? '(ensayo, sin vídeo)' : RAW)
