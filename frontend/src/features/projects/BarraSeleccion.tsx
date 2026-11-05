@@ -15,7 +15,7 @@ export function BarraSeleccion({ visibles, seleccionados, verArchivados, archiva
   const verbo = verArchivados ? 'Desarchivar' : 'Archivar'
   return (
     <div className="toolbar" role="group" aria-label="Selección múltiple de proyectos">
-      <Checkbox label="Seleccionar todos los visibles" checked={seleccionados > 0 && seleccionados === visibles} onCheckedChange={onSeleccionarTodos} />
+      <Checkbox ocultarEtiqueta label="Seleccionar todos los visibles" checked={seleccionados > 0 && seleccionados === visibles} onCheckedChange={onSeleccionarTodos} />
       {seleccionados > 0 && (
         <>
           <span role="status">{conPlural(seleccionados, 'proyecto seleccionado', 'proyectos seleccionados')}</span>

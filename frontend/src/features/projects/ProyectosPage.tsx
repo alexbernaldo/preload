@@ -210,7 +210,7 @@ export default function ProyectosPage() {
         <div className="project-list">
           {filtrados.map((p) => (
             <article key={p.id} className="project-card">
-              <Checkbox label={`Seleccionar ${p.nombre}`} checked={seleccion.includes(p.id)} onCheckedChange={(c) => setSeleccion((s) => (c ? [...s, p.id] : s.filter((x) => x !== p.id)))} />
+              <Checkbox ocultarEtiqueta label={`Seleccionar ${p.nombre}`} checked={seleccion.includes(p.id)} onCheckedChange={(c) => setSeleccion((s) => (c ? [...s, p.id] : s.filter((x) => x !== p.id)))} />
               <Avatar nombre={p.marca ?? p.nombre} size="lg" />
               <div className="project-card-main">
                 <div className="project-card-title">
