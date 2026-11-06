@@ -11,9 +11,13 @@ from typing import Any, Literal
 import pandas as pd
 
 from geo.budget import validate_and_adjust_plan
+from geo.prompts_select import is_kit_study
 from geo.config import BRIEF_MD, LLM_MODEL, LLM_PROVIDER, REFERENCE_DATA_DIR, RUNS_DIR
 from geo.detection import detect
 from geo.export import export_docx, export_md
+from geo.discovery import descubrir_filtrado
+from geo.sectors import sector_granular
+from geo.text import redondeo_historico
 from geo.findings import generate_findings
 from geo.intake import load_brief
 from geo.judge import judge_ensemble
@@ -65,6 +69,24 @@ def _hash_obj(obj: Any) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:12]
 
 
+def step_models(before: dict[str, Any], after: dict[str, Any]) -> tuple[str | None, dict[str, str]]:
+    """Modelos que respondieron de verdad en un paso (no los configurados): texto con todos y mapa por versión de prompt."""
+    recs = list(after.get("records", []))[len(before.get("records", [])):]
+    por_version: dict[str, list[str]] = {}
+    for r in recs:
+        m = r.get("model_respondido") or r.get("model")
+        if m and m not in por_version.setdefault(str(r.get("prompt_version", "")), []):
+            por_version[str(r.get("prompt_version", ""))].append(m)
+    todos: list[str] = []
+    for ms in por_version.values():
+        todos += [m for m in ms if m not in todos]
+    return (", ".join(todos) or None), {v: ", ".join(ms) for v, ms in por_version.items() if v}
+
+
+class RunCancelled(Exception):
+    """El usuario pidió parar: el paso en curso se interrumpe sin marcarse como error ni degradarse."""
+
+
 class Run:
     """Gestiona una ejecución del pipeline GEO con estado persistente en `runs/<run_id>/`."""
 
@@ -75,6 +97,7 @@ class Run:
         modo: Literal["cliente", "prospecto"] = "cliente",
         brief_path: str | Path | None = None,
         marca_prospecto: str | None = None,
+        ficha_prospecto: FichaMarca | None = None,
         provider: str | None = None,
         run_dir: Path | None = None,
         study_dir: Path | None = None,
@@ -86,6 +109,7 @@ class Run:
         self.modo: Literal["cliente", "prospecto"] = modo
         self.brief_path: Path = Path(brief_path) if brief_path else BRIEF_MD
         self.marca_prospecto: str | None = marca_prospecto
+        self.ficha_prospecto: FichaMarca | None = ficha_prospecto  # lo que se escribió en el asistente (sector, ciudad, dominio, competidores)
         self.provider: str = (
             provider or os.getenv("LLM_PROVIDER", LLM_PROVIDER) or "mock"
         ).strip().lower()
@@ -306,13 +330,18 @@ class Run:
 
         try:
             fn()
+        except RunCancelled:
+            raise  # la cancelación no es un fallo del paso: ni respaldo ni estado «error»
         except Exception as exc:
-            if fallback_fn is not None:
+            # El respaldo (reglas / mock) solo existe con el proveedor mock: con un proveedor real un fallo
+            # deja el paso en error, visible y reintentable, en lugar de marcarlo como hecho.
+            if fallback_fn is not None and self.provider == "mock":
                 degradado = True
                 err_msg = f"Degradado a reglas/mock por error: {exc}"
                 fallback_fn()
             else:
                 self.set_step_status(step, "error")
+                self._emit(step, "error", {"error": str(exc)})
                 after_stats = get_llm_stats()
                 self._append_trace(
                     {
@@ -331,7 +360,8 @@ class Run:
                             6,
                         ),
                         "prompt_version": prompt_version,
-                        "model": os.getenv("LLM_MODEL", LLM_MODEL) or self.provider,
+                        "model": step_models(before_stats, after_stats)[0],
+                        "model_por_version": step_models(before_stats, after_stats)[1],
                         "degradado": degradado,
                         "error": str(exc),
                     }
@@ -369,7 +399,8 @@ class Run:
                     6,
                 ),
                 "prompt_version": prompt_version,
-                "model": os.getenv("LLM_MODEL", LLM_MODEL) or self.provider,
+                "model": step_models(before_stats, after_stats)[0],
+                "model_por_version": step_models(before_stats, after_stats)[1],
                 "degradado": degradado,
                 "error": err_msg,
                 **extra,
@@ -442,13 +473,15 @@ class Run:
         marcas = load_marcas(self.study_dir)
         df_ej = load_ejecuciones(self.study_dir)
         catalogo = load_fuentes(self.study_dir)
+        kit = is_kit_study(self.study_dir)  # el kit conserva los prompts verificados; otro sector usa los neutros
+        redondeo_historico(kit)  # y su redondeo: los textos del kit están verificados con el round de Python
 
         # 1. intake
         ficha_file = self.run_dir / "ficha.json"
 
         def _do_intake(prov: str) -> None:
             if self.modo == "prospecto" and self.marca_prospecto:
-                ficha = _prospect_ficha(self.marca_prospecto, marcas)
+                ficha = _prospect_ficha(self.marca_prospecto, marcas, kit=is_kit_study(self.study_dir), ficha=self.ficha_prospecto)
                 faltantes: list[str] = []
             else:
                 ficha, faltantes = load_brief(self.brief_path, provider=prov)
@@ -461,7 +494,8 @@ class Run:
             "intake",
             ficha_file,
             "intake_v1",
-            _hash_obj({"brief": str(self.brief_path), "modo": self.modo, "marca": self.marca_prospecto}),
+            _hash_obj({"brief": str(self.brief_path), "modo": self.modo, "marca": self.marca_prospecto,
+                       "ficha": self.ficha_prospecto.model_dump_json() if self.ficha_prospecto else None}),
             lambda: _do_intake(self.provider),
             fallback_fn=lambda: _do_intake("mock"),
             force=force,
@@ -491,7 +525,7 @@ class Run:
         self._run_tracked_step(
             "judge",
             evals_file,
-            "judge_v1",
+            "judge_v1" if kit else "judge_v2",
             _hash_obj({"det_rows": len(df_det), "provider": self.provider}),
             lambda: judge_ensemble(
                 df_det,
@@ -499,6 +533,7 @@ class Run:
                 marcas,
                 catalogo,
                 provider=self.provider,
+                prompt_version="judge_v1" if kit else "judge_v2",
                 persist_path=evals_file,
                 on_progress=(lambda d, t: self.on_progress("judge", d, t)) if self.on_progress else None,
             ),
@@ -543,15 +578,23 @@ class Run:
 
         market_obj = self.load_market()
 
-        # 6. findings
+        # 6. findings (el kit no descubre marcas: su catálogo es cerrado)
+        descubiertas = None if kit else descubrir_filtrado(df_ej, marcas, excluir=[ficha.marca, *ficha.competidores_declarados], sector=sector_granular(ficha), provider=self.provider)[0]
+        if descubiertas:
+            tdir = self.run_dir / "tablas"
+            tdir.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame(
+                [{"nombre": c["nombre"], "apariciones": c["apariciones"], "motores": ", ".join(c["motores"]), "dominio": c["dominio"],
+                  "n": c["apariciones"], "evidencia_ids": c["evidencia_ids"]} for c in descubiertas]
+            ).to_parquet(tdir / "T13.parquet", index=False)
         findings_file = self.run_dir / "findings.json"
         self._run_tracked_step(
             "findings",
             findings_file,
             "deterministic_f6",
-            _hash_obj({"marca": ficha.marca, "market": market_obj.no_declaradas_relevantes}),
+            _hash_obj({"marca": ficha.marca, "market": market_obj.no_declaradas_relevantes, "descubiertas": [c["nombre"] for c in descubiertas or []]}),
             lambda: self.save_hallazgos(
-                generate_findings(tablas, ficha=ficha, contraste_mercado=market_obj)
+                generate_findings(tablas, ficha=ficha, contraste_mercado=market_obj, descubiertas=descubiertas)
             ),
             force=force,
         )
@@ -568,7 +611,7 @@ class Run:
         self._run_tracked_step(
             "plan",
             plan_file,
-            "strategy_v1",
+            "strategy_v1" if kit else "strategy_v2",
             _hash_obj({"ficha": ficha.marca, "h": [h.id for h in hallazgos if h.aprobado]}),
             lambda: self.save_plan(
                 build_plan(ficha, hallazgos, tablas, provider=self.provider, study_dir=self.study_dir)
@@ -600,6 +643,8 @@ class Run:
                     run_id=self.run_id,
                     provider=prov,
                     study_dir=self.study_dir,
+                    ficha=ficha,
+                    descubiertas=descubiertas,
                 )
             else:
                 prop = write_client(
@@ -616,7 +661,7 @@ class Run:
         self._run_tracked_step(
             "write",
             propuesta_file,
-            "writer_client_v1" if self.modo == "cliente" else "writer_prospect_v1",
+            ("writer_client_v1" if self.modo == "cliente" else "writer_prospect_v1") if kit else ("writer_client_v2" if self.modo == "cliente" else "writer_prospect_v2"),
             _hash_obj({"modo": self.modo, "marca": ficha.marca, "coste": plan.coste_total_eur}),
             lambda: _do_write(self.provider),
             fallback_fn=lambda: _do_write("mock"),
@@ -635,6 +680,9 @@ class Run:
                 "plan": plan,
                 "ficha": ficha,
                 "agregados_plan": plan_aggregates(plan),
+                # el prospecto cita la base de ejecuciones y sus propios tres hallazgos (no los siete del análisis)
+                "estudio": propuesta.metadatos.get("estudio"),
+                "hallazgos_propuesta": list(propuesta.hallazgos),
             }
             rev = compliance(
                 "\n\n".join(propuesta.secciones.values()),
@@ -651,7 +699,7 @@ class Run:
         self._run_tracked_step(
             "review",
             revision_file,
-            "compliance_v1",
+            "compliance_v1" if kit else "compliance_v2",
             _hash_obj({"secciones": list(propuesta.secciones.keys())}),
             lambda: _do_review(self.provider),
             fallback_fn=lambda: _do_review("mock"),

@@ -3,8 +3,7 @@
 Sustituye a `geo/jobs.py` (que era del flujo Streamlit). Escribe `run/progress.json` de forma atómica para
 sobrevivir a reinicios y `run/job.json` con los contadores acumulados (tiempo, llamadas, coste).
 
-TODO(I1): cuando B integre `Run(run_dir=..., study_dir=...)` desaparece el parche de `engine.engine_paths`;
-cuando C integre `geo.study`, el estudio en vivo (`_run_live_study`) llama a sus funciones reales.
+TODO(I1): cuando B integre `Run(run_dir=..., study_dir=...)` desaparece el parche de `engine.engine_paths`.
 """
 
 from __future__ import annotations
@@ -19,9 +18,9 @@ from geo import settings as gs
 from geo.llm import get_llm_stats, reset_llm_stats
 
 from backend.errors import api_error, conflict, locked, not_found, unprocessable
-from backend.services import engine, estimates, inputs, study_files as sf
+from backend.services import compartido, engine, estimates, inputs, models_check, study_files as sf
 from backend.services.events import EventBus
-from backend.services.pipeline import ANALYSIS_STEPS, CHECKPOINTS, CHECKPOINT_TITLES, LIVE_STEPS, STEP_NAMES, STEP_TO_CHECKPOINT, steps_from
+from backend.services.pipeline import ANALYSIS_STEPS, MOTORES, CHECKPOINTS, CHECKPOINT_TITLES, LIVE_STEPS, STEP_NAMES, STEP_TO_CHECKPOINT, steps_from
 from backend.services.store import ProjectStore, atomic_write_json, now_iso, read_json
 
 FINAL_STATES = ("esperando_revision", "completado", "error", "interrumpido")
@@ -41,6 +40,7 @@ class _Job:
         self.counter: dict[str, Any] | None = None
         self.live: dict[str, dict[str, Any]] = {}
         self.thread: threading.Thread | None = None
+        self.clave: str | None = None
 
     @property
     def alive(self) -> bool:
@@ -70,10 +70,13 @@ class JobRunner:
 
     def reconcile(self, pid: str) -> None:
         """Un proyecto `en_ejecucion` sin hilo vivo (servidor reiniciado) pasa a `interrumpido`."""
-        p = self.store.require(pid)
-        if p["estado"] == "en_ejecucion" and not self.is_running(pid):
-            self.store.update(pid, estado="interrumpido")
-            self._save_job_info(pid, error="El trabajo se interrumpió (se cerró el servidor).")
+        # Bajo el mismo cerrojo que `_finish`: sin él, un sondeo podía leer «en_ejecucion», ver después que el hilo
+        # ya había terminado y sobrescribir el estado final («completado») con «interrumpido».
+        with self._lock:
+            p = self.store.require(pid)
+            if p["estado"] == "en_ejecucion" and not self.is_running(pid):
+                self.store.update(pid, estado="interrumpido")
+                self._save_job_info(pid, error="El trabajo se interrumpió (se cerró el servidor).")
 
     # ------------------------------------------------------------ job.json
     def _job_info(self, pid: str) -> dict[str, Any]:
@@ -110,7 +113,14 @@ class JobRunner:
         return calls, round(cost, 4), bool(stats.get("cost_is_real", False)) and not mock
 
     def progress(self, pid: str) -> dict[str, Any]:
-        """`Progress` del contrato, reconstruido desde `state.json`, la traza y el trabajo en curso."""
+        """`Progress` del contrato, reconstruido desde `state.json`, la traza y el trabajo en curso.
+
+        La instantánea se toma bajo el cerrojo de `_finish`: así el estado del proyecto y el del hilo son coherentes
+        (sin él, un trabajo que terminaba entre ambas lecturas se informaba como «interrumpido»)."""
+        with self._lock:
+            return self._progress(pid)
+
+    def _progress(self, pid: str) -> dict[str, Any]:
         self.reconcile(pid)
         p = self.store.require(pid)
         st = self.store.read_state(pid)
@@ -187,7 +197,14 @@ class JobRunner:
                 raise unprocessable("sin_clave", "Falta la clave de OpenRouter. Configúrala en Ajustes antes de lanzar el análisis.")
             if provider not in ("openrouter", "mock"):
                 raise unprocessable("proveedor_no_valido", "El proveedor de IA configurado no es válido (usa openrouter).")
-            live = p.get("origen_datos") == "vivo" and not ref and kind == "run"
+            # Al reanudar un estudio en vivo que no llegó a terminar se retoma desde la caché de respuestas (sin repetir pagos).
+            falta_estudio = not sf.study_file(self.store.study_dir(pid), "ejecuciones").exists()
+            live = p.get("origen_datos") == "vivo" and not ref and (kind == "run" or (kind == "resume" and falta_estudio))
+            if provider == "openrouter":
+                faltan = models_check.missing_models(models_check.JUEZ_ROLES + (models_check.ESTUDIO_ROLES if live else ()))
+                if faltan:
+                    raise unprocessable("modelos_inexistentes", "Estos modelos no existen en OpenRouter: " + ", ".join(faltan)
+                                        + ". Cámbialos en Ajustes antes de lanzar.", {"modelos": faltan})
             self._check_cost(pid, provider, kind, desde_paso, paso, live, confirmo_coste or reuse_confirmation)
             self._prepare_state(pid, p, provider, kind, desde_paso, paso)
             inputs.write_reference_check(self.store, pid, provider)
@@ -201,6 +218,7 @@ class JobRunner:
             self.store.update(pid, estado="en_ejecucion")
             self._save_job_info(pid, error=None, coste_confirmado=bool(confirmo_coste or reuse_confirmation or info.get("coste_confirmado")),
                                 **({"elapsed_s": 0.0, "coste_eur": 0.0, "llamadas": 0, "live": {}} if kind == "run" else {}))
+            job.clave = gs.clave_sesion()  # la clave propia del invitado que lanza el trabajo (solo en memoria)
             job.thread = threading.Thread(target=self._execute, args=(job, provider, live), name=f"job-{pid}", daemon=True)
             job.thread.start()
         return self.progress(pid)
@@ -215,7 +233,7 @@ class JobRunner:
                 falta = []
                 if (inputs.read_prospect(self.store, pid) is None) if p["tipo"] == "prospecto" else (inputs.read_brief(self.store, pid) is None):
                     falta.append("brief" if p["tipo"] == "cliente" else "datos de la marca")
-                if not inputs.study_ready(self.store, pid):
+                if not inputs.data_ready(self.store, pid):
                     falta.append("datos del estudio")
                 raise unprocessable("faltan_entradas", "Faltan datos para lanzar el análisis: " + ", ".join(falta) + ".", {"faltan": falta})
             if p["estado"] != "listo_para_lanzar":
@@ -260,6 +278,7 @@ class JobRunner:
             est = estimates.total_estimate(self.store, pid, live=live)
         else:
             est = estimates.analysis_estimate(self.store, pid, steps=self._steps_to_reset(kind, desde_paso, paso))
+        compartido.comprobar_lanzamiento(float(est.get("total_eur", 0.0)))  # tope del modo compartido (solo con la clave del anfitrión)
         if est["supera_tope"]:
             raise unprocessable("supera_tope", f"La estimación ({est['total_eur']:.2f} €) supera el tope de gasto ({est['tope_eur']:.2f} €). Ajusta el estudio o el tope en Ajustes.",
                                 {"total_eur": est["total_eur"], "tope_eur": est["tope_eur"]})
@@ -296,10 +315,11 @@ class JobRunner:
         pid = job.pid
         estado, error = "completado", None
         hooks = _Hooks(self, job)
+        gs.fijar_clave_sesion(job.clave)  # este hilo y los suyos usan la clave del invitado que lo lanzó
         try:
             reset_llm_stats()
             if live:
-                self._run_live_study(job)
+                self._run_live_study(job, provider)
             self._run_analysis(job, provider, hooks)
             estado = "esperando_revision" if self._awaiting(pid) is not None else "completado"
         except engine.JobCancelled:
@@ -330,34 +350,68 @@ class JobRunner:
             run = engine.make_run(project_dir=self.store.project_dir(pid), study_dir=study, modo=p["tipo"],
                                   brief_path=self.store.inputs_dir(pid) / "brief.txt",
                                   marca_prospecto=(inputs.read_prospect(self.store, pid) or {}).get("marca") if p["tipo"] == "prospecto" else None,
-                                  provider=provider, hooks=hooks)
+                                  provider=provider, hooks=hooks, ficha_prospecto=prospect_ficha)
             run.on_event = hooks.on_event
             run.on_progress = hooks.on_progress
             run.run_all(auto_approve=continuo, stop_at_checkpoint=not continuo)
 
-    def _run_live_study(self, job: _Job) -> None:
-        """Estudio en vivo (B2.3 y B2.4).
+    def _run_live_study(self, job: _Job, provider: str) -> None:
+        """Estudio en vivo (B2.3 y B2.4): consultas a los motores y clasificación de las fuentes citadas."""
+        from geo.study import brands as study_brands
+        from geo.study import prompt_bank as study_bank
+        from geo.study import runner as study_runner
+        from geo.study import sources as study_sources
 
-        TODO(I1): `geo.study` es del agente C. Se llama por la firma del contrato cuando exista.
-        """
-        try:
-            from geo.study import runner as study_runner  # type: ignore
-            from geo.study import sources as study_sources  # type: ignore
-        except Exception as exc:
-            raise RuntimeError("El estudio en vivo todavía no está disponible en esta instalación.") from exc
         pid = job.pid
         hooks = _Hooks(self, job)
         study = self.store.study_dir(pid)
+        ficha = inputs.current_ficha(self.store, pid)
+        if ficha is None:
+            raise RuntimeError("Falta la ficha de la marca para lanzar el estudio en vivo.")
+        marcas_csv, banco_csv = sf.study_file(study, "marcas"), sf.study_file(study, "banco_prompts")
+        if not marcas_csv.exists() or not banco_csv.exists():
+            raise RuntimeError("Faltan las marcas o el banco de prompts del estudio: propónlos o súbelos antes de lanzar.")
+        marcas = study_brands.read_marcas_csv(marcas_csv)
+        bank = study_bank.read_banco_csv(banco_csv)
+        cfg = sf.read_config(study)
+        tamano = cfg.get("tamano") if cfg.get("tamano") in ("rapido", "estandar", "completo") else "estandar"
+        base = study_runner.preset(tamano)
+        config = study_runner.StudyConfig(
+            tamano=tamano,
+            motores=[m for m in cfg.get("motores", base.motores) if m in MOTORES] or list(base.motores),
+            repeticiones=max(1, int(cfg.get("repeticiones") or base.repeticiones)),
+        )
+
         for sid in LIVE_STEPS:
             hooks.live_step(sid, "pendiente")
         hooks.live_step("queries", "en_curso")
-        study_runner.run_study(study_dir=study, ficha=inputs.current_ficha(self.store, pid), config=sf.read_config(study),  # type: ignore[attr-defined]
-                               on_progress=lambda h, t: hooks.on_progress("queries", h, t), should_cancel=job.cancel.is_set)
-        hooks.live_step("queries", "hecho")
+        t0 = time.monotonic()
+        try:
+            res = study_runner.run_study(bank, marcas, ficha, config, study, reference=False, provider=provider,
+                                         cancel=job.cancel,
+                                         on_progress=lambda _p, h, t: hooks.on_progress("queries", h, t))
+        except study_runner.StudyCancelled as exc:
+            raise engine.JobCancelled() from exc
+        except engine.JobCancelled:
+            raise
+        except Exception as exc:
+            hooks.live_step("queries", "error", error=_safe_message(exc))
+            raise
+        hooks.live_step("queries", "hecho", duracion_s=round(time.monotonic() - t0, 1),
+                        llamadas=res.llamadas_reales, coste_eur=0.0 if job.mock else res.coste_eur)
+
         hooks.before_step("sources")
         hooks.live_step("sources", "en_curso")
-        study_sources.classify_sources(study_dir=study)  # type: ignore[attr-defined]
-        hooks.live_step("sources", "hecho")
+        t0 = time.monotonic()
+        try:
+            src = study_sources.classify_sources(study, marcas, reference=False, ficha_marca=ficha.marca, provider=provider,
+                                                 on_progress=lambda _p, h, t: hooks.on_progress("sources", h, t))
+        except engine.JobCancelled:
+            raise
+        except Exception as exc:
+            hooks.live_step("sources", "error", error=_safe_message(exc))
+            raise
+        hooks.live_step("sources", "hecho", duracion_s=round(time.monotonic() - t0, 1), llamadas=src.clasificados_llm)
 
     def _finish(self, job: _Job, estado: str, error: str | None) -> None:
         pid = job.pid
@@ -460,14 +514,19 @@ class _Hooks:
         self.r.bus.publish(self.job.pid, "step", {"paso": step, "estado": "en_curso"})
         self.r._persist_progress(self.job.pid)
 
-    def live_step(self, step: str, estado: str) -> None:
-        self.job.live.setdefault(step, {})["estado"] = estado
+    def live_step(self, step: str, estado: str, **info: Any) -> None:
+        self.job.live.setdefault(step, {}).update({"estado": estado, **info})
         if estado == "en_curso":
             self.job.current_step = step
         self.r.bus.publish(self.job.pid, "step", {"paso": step, "estado": estado})
 
     def on_event(self, step: str, estado: str, info: dict[str, Any]) -> None:
         pid = self.job.pid
+        if estado == "error":
+            self.r.bus.publish(pid, "step", {"paso": step, "estado": "error", "error": _safe_message(RuntimeError(str(info.get("error") or "Error")))})
+            self.r.bus.flush(pid)
+            self.r._persist_progress(pid)
+            return
         if estado == "done":
             deg = step in (self.r.store.read_state(pid).get("degradados") or {})
             mock = self.job.mock

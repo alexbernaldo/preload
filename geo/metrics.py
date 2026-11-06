@@ -268,7 +268,8 @@ def bundle(
 
     full = _enrich_evals(evals, df_ej)
     marca_brief = next(
-        (m.nombre for m in marcas if m.es_marca_brief), "Clínica Alborada Visión"
+        (m.nombre for m in marcas if m.es_marca_brief),
+        next((m.nombre for m in marcas if m.nivel == "foco"), marcas[0].nombre if marcas else ""),
     )
 
     # ---------- T1: Ranking de marcas por score (espontánea y asistida separadas) ----------
@@ -323,7 +324,8 @@ def bundle(
                     "evidencia_ids": _truncate_ids(grp_tf["ejecucion_id"].astype(str).tolist()),
                 }
             )
-    t6 = pd.DataFrame(t6_rows)
+    t6 = pd.DataFrame(t6_rows, columns=["marca", "tipo_fuente", "ambito", "n_apariciones_marca", "n", "pct_apariciones",
+                                        "calidad_media_tipo", "calidad_media_marca", "evidencia_ids"])  # con columnas aunque no haya apariciones
 
     # ---------- T7: Dominios más citados donde aparece la marca del brief vs el líder ----------
     lider_nombre = (
@@ -358,7 +360,8 @@ def bundle(
                     "evidencia_ids": _truncate_ids(ej_list),
                 }
             )
-    t7 = pd.DataFrame(t7_rows)
+    t7 = pd.DataFrame(t7_rows, columns=["marca", "rol_comparado", "dominio", "ambito", "n", "n_ejecuciones_marca",
+                                        "tasa_citacion_en_apariciones", "evidencia_ids"])
 
     # ---------- T8: Duelos 1 a 1 (prompts 'par') por par y motor ----------
     par_df = full[full["instanciacion"] == "par"].copy()
@@ -425,7 +428,8 @@ def bundle(
                     "evidencia_ids": _truncate_ids(grp_d["ejecucion_id"].tolist()),
                 }
             )
-    t8 = pd.DataFrame(t8_rows)
+    t8 = pd.DataFrame(t8_rows, columns=["par", "marca_a", "marca_b", "motor", "ambito", "n", "victorias_a", "victorias_b",
+                                        "empates", "ganador", "evidencia_ids"])
 
     # ---------- T9: Calidad de la mención asistida y objeciones recurrentes ----------
     asis_df = full[full["espontanea"] == False].copy()  # noqa: E712
@@ -468,7 +472,10 @@ def bundle(
                 "evidencia_ids": _truncate_ids(ev_source["ejecucion_id"].astype(str).tolist()),
             }
         )
-    t9 = pd.DataFrame(t9_rows).sort_values("fuerza_media", ascending=False).reset_index(drop=True)
+    t9_cols = ["marca", "ambito", "n", "n_apariciones", "tasa_aparicion", "fuerza_media", "%recomendacion_activa", "%negativo",
+               "%desconocimiento", "objeciones_recurrentes", "evidencia_ids"]
+    # Sin prompts asistidos (marca o par) no hay filas: la tabla queda vacía en vez de fallar al ordenar
+    t9 = pd.DataFrame(t9_rows, columns=t9_cols).sort_values("fuerza_media", ascending=False).reset_index(drop=True)
 
     # ---------- T10: Consistencia entre repeticiones (espontánea) ----------
     esp_df = full[full["espontanea"] == True].copy()  # noqa: E712
@@ -616,7 +623,7 @@ def bundle(
 
 def build_brand_summary_metrics(
     tablas: dict[str, pd.DataFrame],
-    marca_brief: str = "Clínica Alborada Visión",
+    marca_brief: str,
 ) -> dict[str, Any]:
     """Construye el diccionario `metrics.json` con las cifras clave y trazables de la marca del brief."""
     t1_esp = tablas["T1_espontanea"]
@@ -627,11 +634,16 @@ def build_brand_summary_metrics(
     t9 = tablas["T9"]
     t10 = tablas["T10"]
 
-    row_esp = t1_esp[t1_esp["marca"] == marca_brief].iloc[0].to_dict() if not t1_esp.empty else {}
-    row_asis = t1_asis[t1_asis["marca"] == marca_brief].iloc[0].to_dict() if not t1_asis.empty else {}
+    def _fila(df: pd.DataFrame) -> dict[str, Any]:
+        """Fila de la marca del brief; vacía si el estudio no tiene datos suyos en esa tabla (p. ej. sin consultas asistidas)."""
+        sel = df[df["marca"] == marca_brief] if not df.empty else df
+        return sel.iloc[0].to_dict() if len(sel) else {}
+
+    row_esp = _fila(t1_esp)
+    row_asis = _fila(t1_asis)
     row_lider = t1_esp.iloc[0].to_dict() if not t1_esp.empty else {}
-    row_t9 = t9[t9["marca"] == marca_brief].iloc[0].to_dict() if not t9.empty else {}
-    row_t10 = t10[t10["marca"] == marca_brief].iloc[0].to_dict() if not t10.empty else {}
+    row_t9 = _fila(t9)
+    row_t10 = _fila(t10)
 
     por_motor = {
         str(r["motor"]): {
@@ -659,9 +671,12 @@ def build_brand_summary_metrics(
         for _, r in t3[t3["marca"] == marca_brief].iterrows()
     }
 
+    # Si ni la marca de cabeza aparece en una sola respuesta, no hay líder: la clasificación completa es un empate a cero
+    sin_apariciones = bool(len(t1_esp)) and float(row_lider.get("tasa_aparicion", 0.0)) == 0.0
     return {
         "marca_brief": marca_brief,
-        "lider_espontaneo": str(row_lider.get("marca", "")),
+        **({"sin_apariciones": True} if sin_apariciones else {}),  # solo aparece cuando ocurre: el resumen del kit no cambia
+        "lider_espontaneo": "" if sin_apariciones else str(row_lider.get("marca", "")),
         "puesto_espontaneo": int(row_esp.get("puesto", 0)),
         "total_marcas": int(len(t1_esp)),
         "score_espontaneo": round(float(row_esp.get("score", 0.0)), 2),

@@ -1,3 +1,4 @@
+import { useAcceso } from '@/features/acceso/api'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -7,6 +8,7 @@ import type { Tone } from '@/components'
 import { api } from '@/api/client'
 import { formatDate, formatEur } from '@/lib/format'
 import type { components } from '@/api/schema'
+import { BarraSeleccion } from './BarraSeleccion'
 
 type Project = components['schemas']['Project']
 
@@ -33,11 +35,13 @@ function ProjectStatusChip({ status }: { status: string }) {
 }
 
 export default function ProyectosPage() {
+  const { data: acceso } = useAcceso()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   const [q, setQ] = useState('')
   const [filtroEstado, setFiltroEstado] = useState<string>('todos')
   const [verArchivados, setVerArchivados] = useState(false)
+  const [seleccion, setSeleccion] = useState<string[]>([])
 
   // Modales
   const [renombrando, setRenombrando] = useState<Project | null>(null)
@@ -90,6 +94,17 @@ export default function ProyectosPage() {
       })
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['projects'] }),
+  })
+
+  // Archivar (o desarchivar) varios a la vez, para dejar la lista limpia antes de grabar
+  const mutArchiveMany = useMutation({
+    mutationFn: async ({ ids, archivado }: { ids: string[]; archivado: boolean }) => {
+      await Promise.all(ids.map((id) => api.PATCH('/projects/{id}', { params: { path: { id } }, body: { archivado } })))
+    },
+    onSuccess: () => {
+      setSeleccion([])
+      queryClient.invalidateQueries({ queryKey: ['projects'] })
+    },
   })
 
   const mutDuplicate = useMutation({
@@ -160,6 +175,16 @@ export default function ProyectosPage() {
         <Checkbox checked={verArchivados} onCheckedChange={setVerArchivados} label="Ver archivados" />
       </div>
 
+      <BarraSeleccion
+        visibles={filtrados.length}
+        seleccionados={filtrados.filter((p) => seleccion.includes(p.id)).length}
+        verArchivados={verArchivados}
+        archivando={mutArchiveMany.isPending}
+        onSeleccionarTodos={(todos) => setSeleccion(todos ? filtrados.map((p) => p.id) : [])}
+        onLimpiar={() => setSeleccion([])}
+        onArchivar={() => mutArchiveMany.mutate({ ids: filtrados.filter((p) => seleccion.includes(p.id)).map((p) => p.id), archivado: !verArchivados })}
+      />
+
       {isLoading ? (
         <div className="project-list" aria-busy>
           {[0, 1].map((i) => <Skeleton key={i} height={84} />)}
@@ -187,6 +212,7 @@ export default function ProyectosPage() {
         <div className="project-list">
           {filtrados.map((p) => (
             <article key={p.id} className="project-card">
+              <Checkbox ocultarEtiqueta label={`Seleccionar ${p.nombre}`} checked={seleccion.includes(p.id)} onCheckedChange={(c) => setSeleccion((s) => (c ? [...s, p.id] : s.filter((x) => x !== p.id)))} />
               <Avatar nombre={p.marca ?? p.nombre} size="lg" />
               <div className="project-card-main">
                 <div className="project-card-title">
@@ -203,10 +229,14 @@ export default function ProyectosPage() {
                 </div>
               </div>
               <div className="project-actions">
-                <Button variant="ghost" size="sm" onClick={() => mutDuplicate.mutate(p.id)}>Duplicar</Button>
-                <Button variant="ghost" size="sm" onClick={() => { setRenombrando(p); setNuevoNombre(p.nombre) }}>Renombrar</Button>
-                <Button variant="ghost" size="sm" onClick={() => mutArchive.mutate({ id: p.id, archivado: !p.archivado })}>{p.archivado ? 'Desarchivar' : 'Archivar'}</Button>
-                <Button variant="ghost" size="sm" data-tone="bad" onClick={() => { setBorrando(p); setConfirmBorrado('') }}>Borrar</Button>
+                {!(acceso?.hosted && acceso.ejemplos?.includes(p.id)) && (
+                  <>
+                    <Button variant="ghost" size="sm" onClick={() => mutDuplicate.mutate(p.id)}>Duplicar</Button>
+                    <Button variant="ghost" size="sm" onClick={() => { setRenombrando(p); setNuevoNombre(p.nombre) }}>Renombrar</Button>
+                    <Button variant="ghost" size="sm" onClick={() => mutArchive.mutate({ id: p.id, archivado: !p.archivado })}>{p.archivado ? 'Desarchivar' : 'Archivar'}</Button>
+                    <Button variant="ghost" size="sm" data-tone="bad" onClick={() => { setBorrando(p); setConfirmBorrado('') }}>Borrar</Button>
+                  </>
+                )}
                 <Button size="sm" onClick={() => navigate(`/proyectos/${p.id}`)}>Abrir <ArrowRight size={14} strokeWidth={1.75} aria-hidden /></Button>
               </div>
             </article>

@@ -1,8 +1,10 @@
 # 🧭 Preload · Auditoría y Estrategia de Visibilidad en Motores de IA
 
-**Reto `reload. × UFV-EPS`**
+**Reto Reload × UFV-EPS**
 
 Preload es una plataforma web completa (**FastAPI + React 18 + TypeScript + Tailwind**) que transforma los datos de presencia de marcas en motores conversacionales (**ChatGPT, Gemini, Perplexity y Claude**) y el briefing de un cliente (o una marca en frío) en un diagnóstico riguroso, un plan estratégico a 12 meses y una propuesta comercial ejecutiva verificada y auditable.
+
+**Qué incluye esta versión (MVP):** estudio en vivo con motores reales a través de OpenRouter (con búsqueda web configurable por motor), modo cliente y modo prospecto (marca en frío, sin brief), descubrimiento de competidores que los asistentes recomiendan y no estaban en el radar, modo presentación para grabar o proyectar y modo compartido con código de acceso para enseñar la app a un invitado a través de un túnel. Las cifras las calcula siempre el código; la IA solo interpreta y redacta.
 
 ---
 
@@ -75,7 +77,7 @@ Al arrancar la aplicación por primera vez, navega a la sección **Ajustes** en 
    - **Punto 2**: Hallazgos clave priorizados con acceso directo a evidencias textuales.
    - **Punto 3**: Plan estratégico con matriz esfuerzo/impacto, calendario semanal, simulador What-If y propuesta exportable en `.docx`.
 
-### Caso 2 · Estudio en vivo con IA
+### Caso 2 · Estudio en vivo con IA (y modo prospecto)
 1. En el asistente, crea un proyecto de tipo **Prospecto** (o Cliente).
 2. En el Paso 3, selecciona la pestaña **Generar estudio en vivo con IA**.
 3. Pulsa **Proponer marcas** y **Proponer banco** para derivar automáticamente competidores y preguntas del sector.
@@ -85,9 +87,22 @@ Al arrancar la aplicación por primera vez, navega a la sección **Ajustes** en 
    - **Completo**: 3 repeticiones y matriz completa (~1,20 €).
 5. Confirma la estimación de coste y lanza el análisis.
 
+**Modo prospecto (sin brief):** con solo la marca, el dominio, el sector y la ciudad, Preload propone competidores y preguntas, ejecuta el estudio con los cuatro asistentes y redacta una propuesta de captación con gancho, tres hallazgos, tres acciones y correo comercial firmado por «Reload» (configurable en Ajustes). Un revisor comprueba que cada cifra existe en los datos y el sello de la propuesta muestra el resultado; las observaciones menores van plegadas y las bloqueantes siempre visibles.
+
+**Descubrimiento de competidores:** en Competencia se listan las marcas que los asistentes recomiendan y el estudio no monitoriza; se pueden añadir al estudio y recalcular.
+
+**Búsqueda configurable:** en Ajustes se elige por motor la búsqueda web (nativa o externa, p. ej. `parallel:fast:3`); el modelo y la búsqueda exactos de cada respuesta quedan visibles en Datos del estudio y en el anexo de la propuesta.
+
 ---
 
-## 5. Costes orientativos y seguridad presupuestaria
+## 5. Modo presentación y modo compartido
+
+- **Modo presentación** (Ajustes): oculta la clave, su máscara, la ruta de datos y «Calidad y trazas». Actívalo antes de grabar o proyectar.
+- **Modo compartido** (`HOSTED=1`): enseña la app a un invitado desde tu equipo con un túnel gratuito de Cloudflare. Código de acceso (solo su hash en `.env`), sesión con caducidad, límite de intentos, Ajustes de solo lectura, proyectos de ejemplo en solo lectura, clave propia opcional del invitado solo en memoria y tope total de gasto (`SHARED_BUDGET_EUR`). Se arranca con `scripts\compartir.ps1` y se para con `scripts\parar_compartir.ps1`. Guía completa en [`docs/compartir.md`](docs/compartir.md).
+
+---
+
+## 6. Costes orientativos y seguridad presupuestaria
 
 - **Ejecución con dataset del kit / referencia**: Coste de API: **0,00 €** (0 llamadas externas).
 - **Estudio en vivo «Rápido» (OpenRouter)**: Entre **0,10 € y 0,25 €** según modelos seleccionados.
@@ -96,7 +111,7 @@ Al arrancar la aplicación por primera vez, navega a la sección **Ajustes** en 
 
 ---
 
-## 6. Verificación y Tests
+## 7. Verificación y Tests
 
 ```bash
 # Suite completa: backend (pytest) + frontend (vitest + typecheck)
@@ -109,9 +124,11 @@ make test
 cd frontend && npm run typecheck && npm test
 ```
 
+Las suites de backend y de frontend están en verde. Los tests nunca llaman a la red (usan `scripts/fake_openrouter.py` o `monkeypatch`).
+
 ---
 
-## 7. Solución de problemas comunes
+## 8. Solución de problemas comunes
 
 - **Puerto en uso**: `make app` detecta automáticamente puertos ocupados y se vincula al siguiente libre.
 - **El frontend no carga o muestra página en blanco**: Ejecuta `make build` para regenerar la compilación estática en `frontend/dist`.

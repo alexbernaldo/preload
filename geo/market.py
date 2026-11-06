@@ -12,7 +12,8 @@ from geo.schemas import (
     Marca,
     MarcaMercado,
 )
-from geo.text import normalize
+from geo.sectors import es_caso_del_kit
+from geo.text import formato_es, normalize, redondear
 
 RolMercado = Literal[
     "marca_brief", "lider", "competidor_directo", "referencia", "contexto"
@@ -144,7 +145,7 @@ def build_market(
         nota = m.rol
         if not declarada and not es_propia and tasa_ap >= threshold_undeclared:
             no_declaradas_relevantes.append(m.nombre)
-            nota = f"{m.rol} · No declarada en brief ({tasa_ap * 100:.1f}% espontánea)"
+            nota = f"{m.rol} · No declarada en brief ({redondear(tasa_ap * 100, 1):.1f}% espontánea)"
 
         marcas_mercado.append(
             MarcaMercado(
@@ -152,39 +153,56 @@ def build_market(
                 rol=rol,
                 declarada_en_brief=declarada,
                 detectada_en_datos=detectada,
-                tasa_aparicion_espontanea=round(tasa_ap, 4),
-                nota=nota,
+                tasa_aparicion_espontanea=redondear(tasa_ap, 4),
+                nota=formato_es(nota),
             )
         )
 
     discrepancias: list[str] = []
 
     # 1. Competidores foco no declarados (ej. Vistalia Oftalmología)
-    if "Vistalia Oftalmología" in no_declaradas_relevantes:
+    if es_caso_del_kit(ficha) and "Vistalia Oftalmología" in no_declaradas_relevantes:
         ap_vist = ap_by_brand["Vistalia Oftalmología"] * 100.0
         discrepancias.append(
             f"El brief no menciona a Vistalia Oftalmología (competidor directo de red multicentro), "
-            f"que aparece en el {ap_vist:.1f}% de las respuestas espontáneas (T1, n={n_esp})."
+            f"que aparece en el {redondear(ap_vist, 1):.1f}% de las respuestas espontáneas (T1, n={n_esp})."
         )
 
     # 2. Líder real del mercado vs percepción del brief
     ap_lider = ap_by_brand.get(lider_nombre, 0.0) * 100.0
     sc_lider = score_by_brand.get(lider_nombre, 0.0)
-    ap_tram = ap_by_brand.get("Instituto Oftálmico Tramuntana", 0.0) * 100.0
-    sc_tram = score_by_brand.get("Instituto Oftálmico Tramuntana", 0.0)
-    discrepancias.append(
-        f"El líder real en visibilidad espontánea es {lider_nombre} con un {ap_lider:.1f}% de aparición "
-        f"y score {sc_lider:.2f} (T1, n={n_esp}), superando a la referencia premium declarada "
-        f"Instituto Oftálmico Tramuntana ({ap_tram:.1f}%, score {sc_tram:.2f})."
+    base_lider = (
+        f"El líder real en visibilidad espontánea es {lider_nombre} con un {redondear(ap_lider, 1):.1f}% de aparición "
+        f"y score {redondear(sc_lider, 2):.2f} (T1, n={n_esp})"
     )
+    if es_caso_del_kit(ficha):
+        ap_tram = ap_by_brand.get("Instituto Oftálmico Tramuntana", 0.0) * 100.0
+        sc_tram = score_by_brand.get("Instituto Oftálmico Tramuntana", 0.0)
+        discrepancias.append(
+            f"{base_lider}, superando a la referencia premium declarada "
+            f"Instituto Oftálmico Tramuntana ({redondear(ap_tram, 1):.1f}%, score {redondear(sc_tram, 2):.2f})."
+        )
+    else:
+        # Fuera del kit solo se menciona al competidor que declare el brief (el primero con datos); si no hay, ninguno.
+        rival = next(
+            (m for m in marcas if m.nombre != lider_nombre and m.nombre in ap_by_brand and _matches_declared(m, ficha.competidores_declarados)),
+            None,
+        )
+        if rival is not None:
+            discrepancias.append(
+                f"{base_lider}, superando al competidor declarado en el brief {rival.nombre} "
+                f"({redondear(ap_by_brand[rival.nombre] * 100.0, 1):.1f}%, score {redondear(score_by_brand.get(rival.nombre, 0.0), 2):.2f})."
+            )
+        else:
+            discrepancias.append(f"{base_lider}.")
 
     # 3. Otros actores relevantes (>= 30 %) no contemplados en el brief
     otros_no_decl = [
-        b for b in no_declaradas_relevantes if b != "Vistalia Oftalmología"
+        b for b in no_declaradas_relevantes if not (es_caso_del_kit(ficha) and b == "Vistalia Oftalmología")
     ]
     if otros_no_decl:
         detalle_otros = ", ".join(
-            f"{b} ({ap_by_brand[b] * 100.0:.1f}%)" for b in otros_no_decl
+            f"{b} ({redondear(ap_by_brand[b] * 100.0, 1):.1f}%)" for b in otros_no_decl
         )
         discrepancias.append(
             f"Existen otros {len(otros_no_decl)} actores no declarados en el brief con aparición "
@@ -192,7 +210,8 @@ def build_market(
         )
 
     # 4. Candidatos no catalogados (Nivel 3)
-    candidatos_nuevos = discover_uncataloged_brands(ejecuciones, marcas)
+    # Fuera del kit esta lista heurística no se muestra: Competencia usa la lista filtrada por el modelo (descubrimiento de competidores)
+    candidatos_nuevos = discover_uncataloged_brands(ejecuciones, marcas) if es_caso_del_kit(ficha) else []
     if candidatos_nuevos:
         discrepancias.append(
             f"Se han detectado {len(candidatos_nuevos)} marcas candidatas fuera de catálogo: "
@@ -202,6 +221,6 @@ def build_market(
     return ContrasteMercado(
         marcas=marcas_mercado,
         no_declaradas_relevantes=no_declaradas_relevantes,
-        discrepancias_brief=discrepancias,
+        discrepancias_brief=[formato_es(d) for d in discrepancias],
         aprobado_por_humano=False,
     )

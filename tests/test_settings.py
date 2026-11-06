@@ -2,6 +2,7 @@
 
 import os
 import stat
+import sys
 from pathlib import Path
 
 import pytest
@@ -19,6 +20,7 @@ def env_path(tmp_path, monkeypatch):
     return p
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows no admite permisos POSIX 0o600")
 def test_save_creates_600_and_updates_env(env_path):
     settings.save({"LLM_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "sk-or-test-123"})
     assert env_path.exists()

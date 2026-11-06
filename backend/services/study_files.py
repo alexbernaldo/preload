@@ -7,6 +7,7 @@ la implementación local de este módulo; cuando exista, `identify_and_validate`
 from __future__ import annotations
 
 import dataclasses
+import json
 import re
 import unicodedata
 from pathlib import Path
@@ -170,12 +171,79 @@ def normalize_into(study_dir: Path, files: dict[str, Path]) -> None:
         write_csv(df[cols], study_file(study_dir, kind))
 
 
+# ---------------------------------------------------------------- modelo que respondió en cada ejecución
+META_FILE = "ejecuciones_meta.jsonl"
+
+
+def read_engine_meta(study_dir: Path) -> list[dict[str, Any]]:
+    """Líneas de `study/ejecuciones_meta.jsonl` (solo estudio en vivo): modelo, tokens y coste de cada ejecución."""
+    p = Path(study_dir) / META_FILE
+    out: list[dict[str, Any]] = []
+    if p.exists():
+        for line in p.read_text(encoding="utf-8").splitlines():
+            try:
+                out.append(json.loads(line))
+            except Exception:
+                continue
+    return out
+
+
+def _real_model(meta: dict[str, Any]) -> str | None:
+    m = str(meta.get("modelo") or "").strip()
+    return None if meta.get("simulado") or not m or m == "mock" else m
+
+
+def execution_models(study_dir: Path) -> dict[str, str]:
+    """`Ejecucion_ID` -> id del modelo que respondió (vacío si el estudio se subió por CSV o fue simulado)."""
+    return {str(m["ejecucion_id"]): mod for m in read_engine_meta(study_dir) if m.get("ejecucion_id") and (mod := _real_model(m))}
+
+
+def execution_searches(study_dir: Path) -> dict[str, str]:
+    """`Ejecucion_ID` -> descripción de la búsqueda que usó (solo si la ejecución la registró)."""
+    from geo import search_config as sc
+
+    return {str(m["ejecucion_id"]): sc.describir(m["busqueda"]) for m in read_engine_meta(study_dir)
+            if m.get("ejecucion_id") and m.get("busqueda") and not m.get("simulado")}
+
+
+def engine_searches(study_dir: Path) -> dict[str, str]:
+    """Motor -> descripción de la búsqueda (la más reciente registrada)."""
+    from geo import search_config as sc
+
+    out: dict[str, str] = {}
+    for m in read_engine_meta(study_dir):
+        if m.get("motor") and m.get("busqueda") and not m.get("simulado"):
+            out[str(m["motor"])] = sc.describir(m["busqueda"])
+    return out
+
+
+def search_limitation(study_dir: Path) -> str | None:
+    """Frase de limitación metodológica si algún asistente no usó su búsqueda nativa."""
+    from geo import search_config as sc
+
+    for m in read_engine_meta(study_dir):
+        if m.get("busqueda") and not m.get("simulado") and not sc.es_nativa(sc.parse(m["busqueda"])):
+            return sc.LIMITACION
+    return None
+
+
+def engine_models(study_dir: Path) -> dict[str, list[str]]:
+    """Motor -> modelos que respondieron de verdad, en orden de aparición."""
+    out: dict[str, list[str]] = {}
+    for m in read_engine_meta(study_dir):
+        mod = _real_model(m)
+        if mod and m.get("motor") and mod not in out.setdefault(str(m["motor"]), []):
+            out[str(m["motor"])].append(mod)
+    return {k: v for k, v in out.items() if v}
+
+
 def study_summary(study_dir: Path) -> dict[str, Any]:
     """`StudySummary` del contrato a partir de los CSV ya normalizados."""
     d = Path(study_dir)
     ej, ba, ma = (study_file(d, k) for k in ("ejecuciones", "banco_prompts", "marcas"))
     out: dict[str, Any] = {"ejecuciones": 0, "motores": [], "repeticiones": 0, "prompts": 0, "marcas": 0,
-                           "espontaneas": 0, "asistidas": 0, "ciudades": []}
+                           "espontaneas": 0, "asistidas": 0, "ciudades": [], "modelos_motor": None,
+                           "busquedas_motor": None, "limitacion_busqueda": None}
     if ma.exists():
         out["marcas"] = int(len(read_csv(ma)))
     inst: dict[str, str] = {}
@@ -192,6 +260,9 @@ def study_summary(study_dir: Path) -> dict[str, Any]:
         out["prompts"] = int(df["Prompt_ID"].nunique()) or out["prompts"]
         esp = df["Prompt_ID"].map(inst).isin(ESPONTANEAS)
         out["espontaneas"], out["asistidas"] = int(esp.sum()), int((~esp).sum())
+        out["modelos_motor"] = engine_models(d) or None
+        out["busquedas_motor"] = engine_searches(d) or None
+        out["limitacion_busqueda"] = search_limitation(d)
     return out
 
 

@@ -183,7 +183,7 @@ class Plan(BaseModel):
 # ---------- Revisión ----------
 class Incidencia(BaseModel):
     tipo: Literal["cifra_no_trazable", "promesa_resultado", "comparativa_denigratoria",
-                  "tono", "presupuesto", "accion_sin_hallazgo", "campo_vacio"]
+                  "tono", "presupuesto", "accion_sin_hallazgo", "campo_vacio", "entidad_no_catalogada"]
     texto: str
     sugerencia: str
     bloqueante: bool

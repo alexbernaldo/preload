@@ -5,6 +5,8 @@ Uso: python scripts/fake_openrouter.py --port 8763
 Rutas: GET /models, GET /key, POST /chat/completions, POST /_config (marcas que citan los motores).
 Fallos (variable de entorno FAKE_OR_FAIL, leída en cada petición): 401 | 402 | 429_once | 500_always | 500_once | bad_json.
 Retraso opcional por petición: FAKE_OR_DELAY_MS.
+Cortes por longitud: FAKE_OR_FINISH=length. Enlaces de redirección de Gemini: FAKE_OR_VERTEX=1 (o sin_titulo). Respuesta vacía de Gemini: FAKE_OR_EMPTY=1. Peticiones recibidas: GET /_requests.
+Modelo que declara la respuesta (distinto del pedido, como hace OpenRouter al enrutar): FAKE_OR_RESPOND_MODEL.
 
 Respuestas estructuradas (cuando la petición lleva mensaje de sistema o response_format json):
 - juez (marcas_detectadas), y cualquier prompt cuya versión aparece en el texto (intake_v1, strategy_v1, ...):
@@ -34,11 +36,14 @@ ROOT = Path(__file__).resolve().parent.parent
 
 _lock = threading.Lock()
 _call_counter = {"n": 0, "errores_500": 0}
+_requests: list[dict] = []  # cuerpos de las peticiones de chat recibidas (GET /_requests), para comprobar qué se envía
 _config: dict = {"marcas": []}
 
 KNOWN_VERSIONS = [
     "brands_v1",
     "prompt_bank_v1",
+    "prompt_bank_v2",
+    "discovery_v1",
     "sources_v1",
     "intake_v1",
     "strategy_v1",
@@ -58,11 +63,16 @@ MODELS = [
 ]
 
 
+# Precio por búsqueda web que declara el catálogo (en USD) para algunos modelos.
+WEB_SEARCH = {"openai/gpt-4o-mini": "0.01", "google/gemini-2.5-flash": "0.014", "anthropic/claude-haiku-4.5": "0.01", "perplexity/sonar": "0.005"}
+
+
 def reset_state() -> None:
     """Reinicia los contadores (para tests que reutilizan el servidor)."""
     with _lock:
         _call_counter["n"] = 0
         _call_counter["errores_500"] = 0
+        _requests.clear()
         _config["marcas"] = []
 
 
@@ -114,7 +124,7 @@ def _datos(messages_or_text) -> dict:
         texts = []
 
     for text in texts:
-        for m in reversed(list(re.finditer(r"<datos>(.*?)</datos>", text, re.DOTALL))):
+        for m in reversed(list(re.finditer(r"<datos>((?:(?!<datos>).)*?)</datos>", text, re.DOTALL))):
             try:
                 obj = json.loads(m.group(1).strip())
                 if isinstance(obj, dict):
@@ -124,8 +134,21 @@ def _datos(messages_or_text) -> dict:
     return {}
 
 
+_USER_OPENERS = (  # arranque del mensaje de usuario que construye cada paso del análisis
+    ("Extrae la FichaMarca", "intake_v1"),
+    ("Genera los objetivos y acciones", "strategy_v1"),
+    ("Redacta los bloques narrativos", "writer_client_v1"),
+    ("Redacta la propuesta de captación", "writer_prospect_v1"),
+    ("Filtra las marcas candidatas", "discovery_v1"),
+    ("Revisa el siguiente texto y devuelve las incidencias normativas", "compliance_v1"),
+)
+
+
 def _detect_prompt_version(messages) -> str:
     text = " ".join(m.get("content", "") for m in messages if isinstance(m.get("content", ""), str))
+    for opener, pv in _USER_OPENERS:
+        if opener in text:
+            return pv
     for pv in KNOWN_VERSIONS:
         if pv in text:
             return pv
@@ -144,6 +167,58 @@ def _detect_prompt_version(messages) -> str:
 
 
 # ---------------------------------------------------------------- generadores estructurados
+
+
+def _gen_writer_prospect(payload: dict) -> dict:
+    """Narrativa del modo prospecto con las cifras que recibe (gancho, 3 hallazgos, 3 acciones y un correo de 120-180 palabras)."""
+    ficha = payload.get("ficha") or {}
+    ms = payload.get("metrics_summary") or {}
+    marca = str(ficha.get("marca") or "la marca")
+    ap = round(float(ms.get("tasa_aparicion_espontanea", 0.0)) * 100.0, 1)
+    sc = ms.get("score_espontaneo", 0.0)
+    hallazgos = payload.get("hallazgos_top3") or []
+    acciones = payload.get("acciones_top3") or []
+    por_motor = ", ".join(f"{m} {round(v.get('tasa_aparicion', 0) * 100, 1)} %" for m, v in (ms.get("por_motor_espontanea") or {}).items())
+    gancho = f"{marca} aparece solo en el {ap} % de las consultas espontáneas de los asistentes de IA, con un score de {sc} puntos" + (f": {por_motor}." if por_motor else ".")
+    oportunidad = "\n\n".join(f"{i}. {h.get('titulo', '')}: {h.get('descripcion', '')}" for i, h in enumerate(hallazgos, 1))
+    que = "\n\n".join(f"{i}. {a.get('titulo', '')}: {a.get('descripcion', '')}" for i, a in enumerate(acciones, 1))
+    cuerpo = (
+        f"Estimado equipo de {marca}: hemos estudiado cómo recomiendan los asistentes de IA a las marcas de su sector. "
+        f"Su marca aparece en el {ap} % de las consultas sin marca. Los asistentes responden a miles de decisiones de compra cada día "
+        "y las marcas que aparecen en esas respuestas ganan consideración antes de que el cliente visite ninguna web. "
+        "Hemos preparado un diagnóstico con las respuestas reales de ChatGPT, Gemini, Perplexity y Claude, que muestra dónde "
+        "aparece su marca, dónde no y qué fuentes usan los asistentes para recomendar. Además proponemos tres acciones concretas, "
+        "ordenadas por impacto y esfuerzo, para mejorar su presencia de forma gradual y medible. No prometemos resultados: "
+        "proponemos medir, actuar y volver a medir. Si les parece bien, podemos presentarles el informe completo con sus evidencias "
+        "en una reunión breve esta semana. Quedamos a su disposición para cualquier duda sobre el método o los datos."
+    )
+    firma = payload.get("firma") or {}
+    consultor, agencia = str(firma.get("consultor") or ""), str(firma.get("agencia") or "Reload")
+    quien = consultor or f"el equipo de {agencia}"
+    if quien.lower().startswith("equipo "):
+        quien = "el " + quien[0].lower() + quien[1:]
+    cuerpo = f"Les escribe {quien}. " + cuerpo
+    if firma.get("consultor"):
+        cuerpo += f"{chr(10)}{chr(10)}Un saludo,{chr(10)}{firma['consultor']}"
+        if str(firma.get("agencia", "")).lower() not in str(firma["consultor"]).lower():
+            cuerpo += f"{chr(10)}{firma.get('agencia', '')}"
+    return {"gancho": gancho, "oportunidad": oportunidad, "que_hariamos": que,
+            "correo_comercial": f"**Asunto:** Auditoría de visibilidad de {marca} en asistentes de IA\n\n{cuerpo}"}
+
+
+def _gen_discovery(payload: dict) -> dict:
+    """Filtro de candidatas: se queda con todas salvo los encabezados evidentes y agrupa «X (Online…)» con «X»."""
+    ruido = {"recursos", "atencion", "metodologia", "precios", "horarios"}
+    nombres: dict[str, dict] = {}
+    for c in payload.get("candidatas") or []:
+        nombre = str(c.get("nombre", ""))
+        base = re.sub(r"\s*\(.*$", "", nombre).strip()
+        if not base or base.lower() in ruido:
+            continue
+        e = nombres.setdefault(base.lower(), {"nombre": base, "variantes": [], "dominio": c.get("dominio") or ""})
+        if nombre != base:
+            e["variantes"].append(nombre)
+    return {"marcas": list(nombres.values())}
 
 
 def _gen_brands(payload: dict) -> dict:
@@ -210,7 +285,8 @@ def _gen_brands(payload: dict) -> dict:
 def _gen_bank(payload: dict) -> dict:
     ficha = payload.get("ficha") or {}
     fix = _load_fixture("prompt_bank_v1")
-    sector = re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", str(ficha.get("sector") or ""))).strip().lower() or "este sector"
+    limpio = lambda t: re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", str(t or ""))).strip().lower()  # noqa: E731
+    sector = limpio(ficha.get("subsector")) or limpio(ficha.get("sector")) or "este sector"  # granularidad del brief
     servicios = ficha.get("servicios_prioritarios") or []
     servicio = str(servicios[0]).lower() if servicios else sector
     plantillas = []
@@ -259,11 +335,11 @@ def _gen_judge(text_all: str) -> dict:
     return {
         "juicios": [
             {
-                "marca": mk,
-                "comparacion": "Comparación neutra",
+                "marca": mk.get("marca") if isinstance(mk, dict) else str(mk),
+                "tipo_mencion": "Comparación neutra",
                 "fuerza": 1,
                 "sentimiento": "neutro",
-                "cita_textual": cita,
+                "cita_textual": (mk.get("fragmento_detectado") or cita)[:80] if isinstance(mk, dict) else cita,
             }
             for mk in marcas
         ]
@@ -321,9 +397,11 @@ def _gen_engine(model: str, prompt: str, web: bool) -> tuple[str, list[str]]:
 
 
 class Handler(BaseHTTPRequestHandler):
-    def _send(self, code, obj):
+    def _send(self, code, obj, headers=None):
         body = json.dumps(obj).encode("utf-8")
         self.send_response(code)
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -337,11 +415,15 @@ class Handler(BaseHTTPRequestHandler):
                     "id": mid,
                     "name": name,
                     "context_length": ctx,
-                    "pricing": {"prompt": pin, "completion": pout},
+                    "pricing": {"prompt": pin, "completion": pout, **({"web_search": WEB_SEARCH[mid]} if mid in WEB_SEARCH else {})},
                 }
                 for mid, name, ctx, pin, pout in MODELS
             ]
             self._send(200, {"data": models})
+            return
+        if path == "/_requests":
+            with _lock:
+                self._send(200, {"peticiones": list(_requests)})
             return
         if path == "/key":
             self._send(200, {"data": {"label": "test-key", "usage": 0.0, "limit": 10.0, "is_free_tier": True}})
@@ -372,6 +454,12 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": {"code": 404, "message": "not found"}})
             return
 
+        # Se lee siempre el cuerpo antes de responder, también en los modos de error: cerrar la conexión con datos sin leer
+        # provoca un RST y el cliente puede perder la respuesta («connection reset by peer»).
+        req = self._read_json()
+        with _lock:
+            _requests.append(req)
+
         delay = os.environ.get("FAKE_OR_DELAY_MS")
         if delay:
             time.sleep(int(delay) / 1000.0)
@@ -383,6 +471,13 @@ class Handler(BaseHTTPRequestHandler):
                 primera = _call_counter["n"] == 1
             if primera:
                 self._send(429, {"error": {"code": 429, "message": "rate limited"}})
+                return
+        if mode == "429_retry_after":  # primera llamada: 429 con Retry-After de 7 s
+            with _lock:
+                _call_counter["n"] += 1
+                primera = _call_counter["n"] == 1
+            if primera:
+                self._send(429, {"error": {"code": 429, "message": "rate limited"}}, {"Retry-After": "7"})
                 return
         if mode == "500_once":
             with _lock:
@@ -409,7 +504,6 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.write(body)
             return
 
-        req = self._read_json()
         model = req.get("model", "fake/model")
         messages = req.get("messages", [])
         text_all = " ".join(m.get("content", "") for m in messages if isinstance(m.get("content", ""), str))
@@ -427,10 +521,14 @@ class Handler(BaseHTTPRequestHandler):
                 payload = _datos(messages)
                 if pv == "brands_v1":
                     result = _gen_brands(payload)
-                elif pv == "prompt_bank_v1":
+                elif pv.startswith("prompt_bank"):
                     result = _gen_bank(payload)
                 elif pv == "sources_v1":
                     result = _gen_sources(payload)
+                elif pv == "discovery_v1":
+                    result = _gen_discovery(payload)
+                elif pv.startswith("writer_prospect"):
+                    result = _gen_writer_prospect(payload)
                 else:
                     result = _load_fixture(pv)
             message["content"] = json.dumps(result, ensure_ascii=False)
@@ -440,6 +538,8 @@ class Handler(BaseHTTPRequestHandler):
         else:
             prompt = next((m.get("content", "") for m in reversed(messages) if m.get("role") == "user"), "")
             texto, urls = _gen_engine(str(model), str(prompt), web)
+            if os.environ.get("FAKE_OR_EMPTY") and str(model).startswith("google/"):
+                texto = ""  # Gemini con un motor externo: acaba en tool_calls y sin texto
             message["content"] = texto
             usage = {
                 "prompt_tokens": 120 + len(prompt) // 4,
@@ -449,12 +549,20 @@ class Handler(BaseHTTPRequestHandler):
             if urls:
                 if str(model).startswith("perplexity/"):
                     extra["citations"] = urls
+                elif os.environ.get("FAKE_OR_VERTEX") and str(model).startswith("google/"):
+                    # Gemini: enlaces de redirección del grounding; el título es el dominio salvo en FAKE_OR_VERTEX=sin_titulo
+                    sin = os.environ.get("FAKE_OR_VERTEX") == "sin_titulo"
+                    message["annotations"] = [
+                        {"type": "url_citation", "url_citation": {"url": f"https://vertexaisearch.cloud.google.com/grounding-api-redirect/{i}",
+                                                                   "title": "" if sin else _domain(u)}}
+                        for i, u in enumerate(urls)
+                    ]
                 else:
                     message["annotations"] = [
                         {"type": "url_citation", "url_citation": {"url": u, "title": _domain(u)}} for u in urls
                     ]
 
-        resp_obj = {"id": "fake-1", "model": model, "choices": [{"message": message}], "usage": usage, **extra}
+        resp_obj = {"id": "fake-1", "model": os.environ.get("FAKE_OR_RESPOND_MODEL") or model, "choices": [{"message": message, "finish_reason": "length" if (os.environ.get("FAKE_OR_FINISH") == "length" and not structured) else ("tool_calls" if (os.environ.get("FAKE_OR_EMPTY") and not message.get("content")) else "stop")}], "usage": usage, **extra}
         self._send(200, resp_obj)
 
     def log_message(self, *args):
@@ -463,7 +571,12 @@ class Handler(BaseHTTPRequestHandler):
 
 def make_server(port: int = 0, host: str = "127.0.0.1") -> ThreadingHTTPServer:
     """Crea el servidor (port=0: puerto libre). Llamar a serve_forever() en un hilo o en el proceso principal."""
-    httpd = ThreadingHTTPServer((host, port), Handler)
+    class _Servidor(ThreadingHTTPServer):
+        # La cola de conexiones pendientes por defecto es de 5: con 8 peticiones simultáneas (juez) Windows reseteaba
+        # alguna conexión (WinError 10054) y el test veía «error de red» en lugar del error esperado.
+        request_queue_size = 256
+
+    httpd = _Servidor((host, port), Handler)
     httpd.daemon_threads = True
     return httpd
 

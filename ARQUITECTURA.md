@@ -1,6 +1,6 @@
 # 🏗️ Arquitectura de Preload
 
-**Reto `reload. × UFV-EPS` · De los datos de visibilidad en IA a la propuesta estratégica y comercial**
+**Reto Reload × UFV-EPS · De los datos de visibilidad en IA a la propuesta estratégica y comercial**
 
 ---
 
@@ -17,9 +17,9 @@ Preload opera con una arquitectura de tres capas claramente desacopladas: una in
                                 │ HTTP JSON /api/*              │ SSE /api/projects/{id}/events
 ┌───────────────────────────────▼───────────────────────────────┴─────────────┐
 │  FastAPI (backend/)                                                         │
-│  Routers: projects · inputs · study · run · checkpoints ·                   │
+│  Routers: acceso · projects · inputs · study · run · checkpoints ·          │
 │           results · exports · settings · estimates · traces                 │
-│  Servicios: ProjectStore · JobRunner · EventBus · ReferenceDetection        │
+│  Servicios: ProjectStore · JobRunner · EventBus · compartido (HOSTED)       │
 └───────────────────────────────┬─────────────────────────────────────────────┘
                                 │ Llamadas Python nativas
 ┌───────────────────────────────▼─────────────────────────────────────────────┐
@@ -38,8 +38,8 @@ En producción local (`make app`), FastAPI monta y sirve también el frontend es
 
 ## 2. Decisiones arquitectónicas y alternativas descartadas
 
-### 2.1. React + FastAPI frente a Streamlit
-- **Problema de Streamlit**: En Streamlit cada interacción de usuario reejecuta el script completo de Python de arriba a abajo. Para una herramienta de consultoría con matrices interactivas, simuladores What-If continuos, navegación por pestañas de 9 pantallas y cajones de evidencia, el ciclo de vida de Streamlit producía parpadeos, pérdidas de estado local y latencias intolerables.
+### 2.1. Por qué React + FastAPI
+- **Alternativa descartada (Streamlit)**: En Streamlit cada interacción de usuario reejecuta el script completo de Python de arriba a abajo. Para una herramienta de consultoría con matrices interactivas, simuladores What-If continuos, navegación por pestañas de 9 pantallas y cajones de evidencia, el ciclo de vida de Streamlit producía parpadeos, pérdidas de estado local y latencias intolerables.
 - **Solución adoptada**: Single-Page Application (SPA) con React 18, TanStack Query para caché reactiva y cliente fuertemente tipado generado desde `openapi.yaml`. El frontend es 100 % fluido (0 ms de recarga en navegación) y delega los cómputos pesados a endpoints idempotentes de FastAPI.
 
 ### 2.2. Server-Sent Events (SSE) frente a sondeo recurrente (*polling*)
@@ -68,11 +68,25 @@ En producción local (`make app`), FastAPI monta y sirve también el frontend es
 
 ---
 
+### 2.6. Estudio en vivo con OpenRouter y búsqueda configurable
+- Los cuatro asistentes (ChatGPT, Gemini, Claude y Perplexity) se consultan a través de OpenRouter con un modelo por motor. La búsqueda web se configura por motor (`ENGINE_SEARCH_*`: nativa o externa, p. ej. `parallel:fast:3`) y queda registrada en cada respuesta; una respuesta vacía no se cachea, se reintenta y cuenta como fallo.
+- El coste se estima antes de lanzar, se acumula con el coste real que devuelve OpenRouter y está limitado por `MAX_BUDGET_EUR` y `MAX_LLM_CALLS`.
+
+### 2.7. Modo prospecto y descubrimiento de competidores
+- El modo prospecto parte de la marca, el dominio, el sector y la ciudad: el motor propone marcas y banco de preguntas, ejecuta el estudio y redacta una propuesta de captación con correo comercial. La nota metodológica la genera el código (con la definición del score), no el LLM.
+- El descubrimiento extrae de las respuestas ya guardadas las marcas que los asistentes recomiendan y el estudio no monitoriza; añadirlas recalcula la detección y el juicio.
+
+### 2.8. Modo presentación y modo compartido
+- **Presentación** (`PRESENTATION_MODE`): oculta clave, máscara, ruta de datos y «Calidad y trazas».
+- **Compartido** (`HOSTED=1`, `backend/services/compartido.py` y `backend/middleware_compartido.py`): middleware ASGI que exige una sesión (cookie firmada, solo para HTTP y con caducidad) en toda la API salvo `/api/health` y `/api/acceso/*`; código de acceso guardado solo como hash PBKDF2; bloqueo tras intentos fallidos por origen; Ajustes de solo lectura y modo presentación forzado; proyectos de ejemplo en solo lectura y proyectos propios por sesión; clave propia del invitado en memoria (variable de contexto propagada a los hilos del trabajo) y tope de gasto compartido persistido en `data/compartido/gasto.json`. El túnel de Cloudflare lo abre el anfitrión con `scripts/compartir.ps1`; la app escucha solo en la interfaz local del equipo. Sin `HOSTED` nada de esto está activo.
+
+---
+
 ## 3. Prevención de alucinaciones numéricas (Trazabilidad estricta)
 
 El sistema implementa tres barreras defensivas para asegurar que ninguna cifra sea inventada:
 1. **Cálculo exclusivamente en backend**: Ninguna métrica, porcentaje ni coste se computa en el cliente web; todo procede de `geo/metrics.py`.
-2. **Prompts con encapsulación defensiva**: Los prompts del redactor (`writer_client_v1.md`, `writer_prospect_v1.md`) reciben las tablas ya formateadas en Markdown dentro de bloques aislados `<datos>...</datos>`.
+2. **Prompts con encapsulación defensiva**: Los prompts del redactor (`writer_client_v1.md`, `writer_prospect_v2.md`) reciben las tablas ya formateadas en Markdown dentro de bloques aislados `<datos>...</datos>`.
 3. **Verificador `verify_numbers` y Sello del Revisor**: El módulo `geo/reviewer.py` extrae mediante regex todas las cifras del informe final y las contrasta contra el conjunto permitido de números calculados ($\pm 0{,}12$). Si detecta una cifra no trazable, rechaza la propuesta y fuerza la sustitución por la narrativa determinista verificada.
 
 ---
@@ -107,4 +121,5 @@ Evaluación sobre el dataset de validación de 133 filas y 15 ejecuciones (con 1
 
 1. **Defensa contra inyecciones indirectas**: Todos los textos externos se encapsulan en etiquetas delimitadoras neutralizadas en el backend.
 2. **Control de gasto en tiempo real**: Límites duros configurables (`MAX_BUDGET_EUR = 5,00 €`, `MAX_LLM_CALLS = 1500`). Cualquier operación que proyecte sobrepasar el límite es bloqueada preventivamente con confirmación interactiva.
-3. **Privacidad total**: El modo estándar y de kit no envía ninguna información fuera del equipo local. En modo en vivo, solo se envían consultas despersonalizadas a través de la API oficial de OpenRouter.
+3. **Privacidad**: El modo estándar y de kit no envía ninguna información fuera del equipo local. En modo en vivo, solo se envían consultas despersonalizadas a través de la API oficial de OpenRouter. La clave de OpenRouter vive únicamente en `.env` (o, para un invitado, en la memoria de su sesión) y nunca en código, registros, trazas ni respuestas de la API.
+4. **Acceso compartido**: ver 2.8; el invitado solo ve los ejemplos y sus propios proyectos.

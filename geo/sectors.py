@@ -97,6 +97,30 @@ def select_profile(ficha: FichaMarca | None = None, profile_id: str | None = Non
     return load_profile(DEFAULT_PROFILE_ID)
 
 
+def sector_granular(ficha: FichaMarca | None) -> str:
+    """Sector con la granularidad del brief, en minúsculas y sin paréntesis: el subsector si lo hay («academias de idiomas»)
+    y, si no, el sector («educación»)."""
+    if ficha is None:
+        return ""
+    def limpio(t: str | None) -> str:
+        return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", t or "")).strip().lower()
+    return limpio(ficha.subsector) or limpio(ficha.sector)
+
+
+def perfil_de_ficha(ficha: FichaMarca | None) -> str:
+    """Id del perfil de sector que corresponde a la ficha (`general` si no hay ficha)."""
+    return str(select_profile(ficha).get("id"))
+
+
+def es_sanitario(ficha: FichaMarca | None) -> bool:
+    """`True` con el perfil «salud» o el del kit (que lo extiende). Sin ficha rige el comportamiento histórico (sanitario)."""
+    return ficha is None or perfil_de_ficha(ficha) in ("salud", KIT_PROFILE_ID)
+
+
+def es_caso_del_kit(ficha: FichaMarca | None) -> bool:
+    return ficha is not None and perfil_de_ficha(ficha) == KIT_PROFILE_ID
+
+
 # ---------- Contexto de marcadores ----------
 def _join_es(items: list[str]) -> str:
     items = [i for i in items if i]

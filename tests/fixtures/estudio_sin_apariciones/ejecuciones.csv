@@ -1,0 +1,238 @@
+﻿Ejecucion_ID,Sector,Prompt_ID,Familia,Intención,Prompt ejecutado,Motor,Repetición,Marcas a evaluar,Respuesta completa,Fuentes citadas,Fecha/hora
+EJ-0001,Educación,EDU-DG-01,Descubrimiento genérico,Descubrimiento,¿Qué academia de inglés me recomiendas si trabajo todo el día y solo puedo asistir a clases por la tarde?,ChatGPT,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Si estás en **Málaga y tienes nivel B2**, miraría [Eli](https://www.eli.es/academia-de-ingles/malaga-teatinos): publica un curso intensivo los viernes de 16:00 a 20:00. Ya ha comenzado, así que conviene preguntar si todavía puedes incorporarte.
+
+Si necesitas más flexibilidad, [What’s Up! Fuenlabrada](https://whatsup.es/academia-ingles/fuenlabrada) permite reservar y reorganizar clases desde su plataforma. Eso sí, consulta qué horarios de tarde tienen disponibles.
+
+¿En qué ciudad buscas academia y a partir de qué hora podrías asistir?","whatsup.es, academialittlebritain.es, eli.es",2026-11-04 22:53
+EJ-0002,Educación,EDU-DG-01,Descubrimiento genérico,Descubrimiento,¿Qué academia de inglés me recomiendas si trabajo todo el día y solo puedo asistir a clases por la tarde?,Gemini,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Para compaginar el aprendizaje del inglés con una jornada laboral completa, la mejor opción dependerá de si prefieres **clases 100% online** (que suelen ofrecer mayor flexibilidad horaria) o **presenciales**:
+
+---
+
+### 1. Opciones online con máxima flexibilidad de tarde y noche
+
+* **British Council (Cursos para adultos / *English Online*)**:
+  * **Por qué conviene:** Diseñado específicamente para profesionales. Ofrece créditos de clases en directo de 55 minutos que puedes programar a la carta en franjas de tarde y noche (incluso hasta tarde) los 7 días de la semana.
+* **Open English / Cambly / italki**:
+  * **Por qué conviene:** Si tus salidas del trabajo son impredecibles o terminas muy tarde, plataformas como *Cambly* o *italki* te permiten reservar profesores particulares en tramos de 30 o 60 minutos a partir de las 19:00, 20:00 o 21:00 h, o conectar al instante cuando tengas un hueco.
+* **Mavi's Class o British Academia de Inglés**:
+  * **Por qué conviene:** Academias online con grupos reducidos y turnos de tarde que ofrecen un punto clave para trabajadores: **clases en directo que quedan grabadas** ([mavisclass.com](https://www.mavisclass.com/academia-ingles-oviedo), [britishacademiadeingles.com](https://www.britishacademiadeingles.com/)). Si un día tienes que hacer horas extra o atasco, no pierdes la lección.
+
+---
+
+### 2. Opciones presenciales (y semipresenciales)
+
+* **Seif English Academy (Madrid y online)**:
+  * **Por qué conviene:** Destaca por su horario ininterrumpido hasta las **22:00 h** ([idiomasseif.com](http://idiomasseif.com/)). Tienen cursos intensivos y semi-intensivos pensados para adultos, además de bloques concentrados los viernes por la tarde o sábados por la mañana si prefieres no ir entre semana ([idiomasseif.com](http://idiomasseif.com/)).
+* **Grandes cadenas (English Connection, Kids&Us / Vaughan, Wall Street English)**:
+  * **Por qué conviene:** Cadenas como *Wall Street English* o *English Connection* cuentan con sedes en casi toda España y ofrecen turnos de última hora (de 19:30 a 21:30 h), así como modalidades híbridas donde puedes alternar asistencia al centro y trabajo en plataforma ([englishconnection.es](https://englishconnection.es/academia-ingles/madrid/hortaleza-pinar-del-rey)).
+* **Escuelas Oficiales de Idiomas (EOI)**:
+  * **Por qué conviene:** Muy económicas y con titulación oficial. Casi todas las EOI cuentan con **turnos de tarde/noche** (habitualmente de 16:30 a 18:30 o de 18:45 a 21:00 h, dos días por semana).
+
+---
+
+### Consejos antes de matricularte si trabajas a jornada completa
+
+1. **Política de recuperación de clases:** Pregunta si permiten recuperar sesiones en otro grupo si te surge una reunión o imprevisto laboral.
+2. **Clases grabadas (si es online):** Fundamental para poder repasar el fin de semana si algún día estás demasiado cansado para atender.
+3. **Carga de deberes:** Si trabajas 8 horas, busca métodos centrados en la **conversación y práctica en clase** (*speaking*) en lugar de programas que exijan 5 horas semanales de ejercicios en casa.","englishon.es, englishconnection.es, idiomasseif.com, shakespeare-f.com, britishacademiadeingles.com, mavisclass.com",2026-11-04 22:53
+EJ-0003,Educación,EDU-DG-01,Descubrimiento genérico,Descubrimiento,¿Qué academia de inglés me recomiendas si trabajo todo el día y solo puedo asistir a clases por la tarde?,Perplexity,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Si **trabajas todo el día** y solo puedes ir **por la tarde**, la opción más clara entre los resultados es **Método Vaughan**, porque ofrece clases de inglés para adultos en **horario de tarde** y también en **fin de semana**, además de cursos online si algún día no puedes asistir presencialmente.[1][2]
+
+Si estás en Madrid, **Vaughan Madrid** también encaja bien porque indica clases para adultos de **lunes a viernes en horario de tarde** en su centro de Las Tablas.[7]  
+Otra alternativa con horario compatible es **GoStudent Madrid**, que indica clases **por la tarde, de lunes a viernes**, en grupos reducidos o de forma individual.[3]
+
+Si prefieres algo con más flexibilidad horaria, **Elite Academy** destaca por adaptar las clases para personas que trabajan a turnos y ofrece cursos de inglés para adultos **por las mañanas y por las tardes**.[11]
+
+Mi recomendación práctica sería esta:
+- **Primera opción:** **Método Vaughan** si quieres una academia grande, con varias franjas horarias y opción online.[1][2]
+- **Segunda opción:** **Vaughan Madrid** si buscas presencial en Madrid y tarde fija.[7]
+- **Tercera opción:** **GoStudent** si te interesa un formato más flexible y grupos reducidos.[3]
+
+Si me dices **tu ciudad** y tu **nivel de inglés**, te puedo recomendar la mejor opción concreta para tu caso.","grupovaughan.com, gostudent.org, tusclasesparticulares.com, tomares.es, elpais.com, reconquistahoy.com, amp.elmundo.es, univision.com, cronicavasca.elespanol.com, tarragonadigital.com, pulzo.com, justdial.com, vietnam.vn, aragondigital.es, directory.walesonline.co.uk, xtb.com, elespanol.com, valenciaextra.com, radiofrance.fr, ladiversiva.com, elperiodic.com, democrata.es, directory.leicestermercury.co.uk, diariodemallorca.es, packagist.org, egrojworld.blogspot.com, directory.chroniclelive.co.uk, ten-golf.com",2026-11-04 22:53
+EJ-0004,Educación,EDU-DG-01,Descubrimiento genérico,Descubrimiento,¿Qué academia de inglés me recomiendas si trabajo todo el día y solo puedo asistir a clases por la tarde?,Claude,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"No sé dónde vives, así que te doy las opciones que aparecen en los resultados de búsqueda y tendrás que elegir según tu ubicación.
+
+**Si estás en Madrid:**
+- **[idiomasseif.com](http://idiomasseif.com/)** (SEIF English Academy, centro de Gran Vía): tiene horario de 10:00 a 22:00 todo el año, con cursos de una o dos horas diarias. Ofrecen 10 niveles y cursos intensivos de cuatro horas en un solo día (solo viernes por la tarde o sábados por la mañana), lo que puede servirte si quieres concentrar las clases. Es la opción con más margen para horarios de tarde-noche.
+- **[englishconnection.es](https://englishconnection.es/academia-ingles/madrid/hortaleza-pinar-del-rey)** (Hortaleza, Pinar del Rey): dice tener horarios adaptados a profesionales de la zona empresarial, con clases de mañana, tarde y noche. Grupos de máximo 10 alumnos y una primera clase de prueba gratuita.
+
+**Si estás en Astillero (Cantabria) o alrededores:**
+- **[englishon.es](https://www.englishon.es/)**: tiene grupos de mañana, medio día y tarde, horarios flexibles, pago mensual y material incluido. También ofrecen clases online a través de Zoom y su plataforma Moodle, lo que puede ayudarte si no puedes desplazarte.
+
+Para elegir entre ellas, te recomiendo preguntar directamente qué grupos de tarde tienen disponibles y en qué franja horaria (por ejemplo, si terminan antes de las 19:00 o empiezan a las 20:00), porque los resultados no detallan los horarios exactos de cada grupo. Si me dices tu ciudad y tu nivel de inglés aproximado, puedo afinar la recomendación.","englishon.es, englishconnection.es, idiomasseif.com",2026-11-04 22:53
+EJ-0005,Educación,EDU-CO-01,Comparación de opciones,Comparación,¿Qué diferencias hay entre una academia de idiomas pequeña y una cadena de centros de inglés?,ChatGPT,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"La diferencia principal suele estar en **cómo se organiza la enseñanza**: una academia pequeña puede adaptar sus decisiones a un solo centro, mientras que una cadena suele compartir método, recursos y gestión entre varios.
+
+| Aspecto | Academia pequeña | Cadena de centros |
+|---|---|---|
+| **Trato y gestión** | Puede ofrecer un trato más cercano y cambios más ágiles. | Suele tener procesos y seguimiento más estandarizados. |
+| **Método** | Puede adaptarse más a las necesidades del grupo. | A menudo emplea una metodología común en sus centros. |
+| **Horarios y ubicación** | Normalmente tiene menos sedes y opciones de horario. | Puede ofrecer más centros y franjas horarias. |
+| **Recursos** | Dependen del presupuesto y la especialización del centro. | Puede contar con plataformas y materiales compartidos. |
+| **Precio y condiciones** | Varían según la academia y el curso. | También varían; conviene revisar permanencia, matrícula y cancelación. |
+
+**El tamaño de la empresa no determina por sí solo el tamaño de la clase.** Por ejemplo, Eidal, una academia de Bilbao, indica una media de ocho alumnos por grupo; la cadena What’s Up! anuncia un máximo de siete en sus clases *Face to Face*. [eidal.es](https://www.eidal.es/) · [financialmagazine.es](https://financialmagazine.es/ranking-academias-idiomas)
+
+Antes de elegir, pregunta por el **número máximo de alumnos**, la cualificación del profesorado, la prueba de nivel, la preparación de los exámenes que te interesan y el precio total. Si puedes, haz una clase de prueba: te permitirá valorar si el método y el ritmo encajan contigo. [financialmagazine.es](https://financialmagazine.es/ranking-academias-idiomas)","financialmagazine.es, advanceenglish.es, eidal.es",2026-11-04 22:53
+EJ-0006,Educación,EDU-CO-01,Comparación de opciones,Comparación,¿Qué diferencias hay entre una academia de idiomas pequeña y una cadena de centros de inglés?,Gemini,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Elegir entre una **academia de idiomas pequeña (local o independiente)** y una **cadena o franquicia de centros de inglés** depende de las prioridades del alumno, su presupuesto y su ritmo de vida. Ambas opciones tienen ventajas e inconvenientes bien diferenciados:
+
+---
+
+### 1. Metodología y materiales didácticos
+* **Cadenas de centros:** Suelen operar con un **método estandarizado** desarrollado a nivel corporativo, con material propio, libros exclusivos y plataformas digitales o aplicaciones integradas. La ventaja es que la metodología está muy probada y auditada; la desventaja es que el temario suele ser rígido y deja poco margen de improvisación.
+* **Academias pequeñas:** Suelen utilizar materiales de editoriales reconocidas (Cambridge, Oxford, Macmillan, etc.) o contenidos creados a medida por el docente. Ofrecen mucha más **flexibilidad para adaptar el contenido** a las dudas concretas del grupo, reforzar lagunas gramaticales o mezclar conversación y apoyo escolar.
+
+---
+
+### 2. Trato personal y seguimiento
+* **Academias pequeñas:** Destacan por un **trato cercano y familiar**. El alumno habla directamente con el director de estudios o con el propio profesor en la recepción. Conocen el nombre, la trayectoria y el progreso de cada alumno a lo largo de los años.
+* **Cadenas de centros:** La gestión suele ser más **corporativa e impersonal**. La comunicación suele pasar por recepcionistas o coordinadores comerciales, y los canales de resolución de incidencias o bajas pueden requerir trámites más burocráticos.
+
+---
+
+### 3. Profesorado y rotación de personal
+* **Academias pequeñas:** La plantilla suele ser más **estable a largo plazo**; en muchas ocasiones, los propios dueños o fundadores imparten clase. Esto garantiza continuidad pedagógica para los alumnos año tras año.
+* **Cadenas de centros:** Aunque cuentan con procesos de selección y formación docente centralizados, es frecuente que tengan una **mayor rotación de profesores** (docentes nativos que pasan un curso académico en el país o contratos temporales), por lo que un alumno puede cambiar de profesor varias veces a lo largo de su formación.
+
+---
+
+### 4. Oferta de horarios, grupos y movilidad
+* **Cadenas de centros:** Al contar con un volumen muy alto de alumnos, ofrecen un abanico mucho más amplio de **horarios, turnos y niveles muy específicos**. Muchas disponen de sistemas de reserva de clases online, posibilidad de cambiar de horario entre mañanas y tardes o recuperar clases en diferentes centros de la misma red.
+* **Academias pequeñas:** Los horarios son más reducidos y abrir o mantener un grupo depende de alcanzar un cupo mínimo de inscritos. Si tus horarios laborales o académicos cambian a mitad de curso, puede ser más difícil reubicarte.
+
+---
+
+### 5. Precios y condiciones comerciales
+* **Academias pequeñas:** Suelen tener precios competitivos, cuotas mensuales y políticas de pago más sencillas (generalmente mes a mes, sin permanencias prolongadas).
+* **Cadenas de centros:** Tienden a tener cuotas más elevadas y suelen cobrar matrículas o packs de material propios obligatorios. En ocasiones exigen pagos trimestrales, anuales o contratos de permanencia financiados a través de entidades externas.
+
+---
+
+### 6. Preparación de exámenes oficiales (Cambridge, Trinity, etc.)
+* **Cadenas de centros:** Muchas son directamente **centros examinadores oficiales**, lo que permite preparar el examen y realizarlo en las mismas instalaciones, a menudo con un calendario continuo de convocatorias y simulacros.
+* **Academias pequeñas:** Preparan los exámenes con igual o mayor nivel de personalización, pero en la mayoría de los casos el alumno debe acudir a un centro examinador externo para hacer la prueba oficial.
+
+---
+
+### Resumen: ¿Cuál te conviene elegir?
+
+| Criterio | Academia pequeña | Cadena de centros |
+| :--- | :--- | :--- |
+| **Atención** | Familiar, directa y personalizada | Estandarizada y profesionalizada |
+| **Flexibilidad de temario** | Muy alta (se adapta al grupo) | Baja (sigue un programa corporativo estricto) |
+| **Flexibilidad de horarios** | Limitada | Muy amplia (variedad de turnos y grupos) |
+| **Estabilidad del profesor** | Alta | Variable (suele haber más rotación) |
+| **Precio y compromiso** | Ajustado, pago mensual flexible | Más elevado, posibles permanencias o packs |
+
+* **Elige una academia pequeña** si valoras la cercanía, la continuidad con el mismo profesor, buscas clases para niños que necesiten refuerzo escolar adaptado o prefieres un ambiente de barrio sin contratos complejos.
+* **Elige una cadena** si tienes horarios complicados (trabajo a turnos), necesitas empezar inmediatamente en un nivel muy concreto, buscas una plataforma digital avanzada o necesitas la infraestructura de una red amplia de centros.","advanceenglish.es, eidal.es, number16.com, englishconnection.es, eli.es, mamadefresa.blogspot.com",2026-11-04 22:53
+EJ-0007,Educación,EDU-CO-01,Comparación de opciones,Comparación,¿Qué diferencias hay entre una academia de idiomas pequeña y una cadena de centros de inglés?,Perplexity,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"La principal diferencia es que una **academia pequeña** suele ofrecer un trato más cercano, grupos reducidos y una gestión más flexible, mientras que una **cadena de centros de inglés** suele apoyarse en una marca reconocida, procesos estandarizados y mayor capacidad de expansión.[12][14][17]
+
+- **Atención y seguimiento**: en las academias pequeñas suele haber más interacción con el profesor y una atención más personalizada; también se destaca la **ratio pequeña** como ventaja para aprender mejor.[12][18]
+- **Metodología**: las cadenas suelen trabajar con una metodología propia y más homogénea entre centros, con itinerarios, materiales y procedimientos más estandarizados.[2][4][10]
+- **Recursos y servicios**: una cadena suele tener más recursos de organización, marketing y soporte interno; algunas incluso integran servicios adicionales como planificación académica, facturación centralizada o apoyo pedagógico.[4][10]
+- **Precio**: en un informe de la OCU, las academias de cadena aparecían, en general, **más caras** que las independientes, aunque con excepciones según la ciudad.[9]
+- **Tamaño y estructura**: el sector está muy atomizado, con muchas empresas pequeñas y pocas medianas o grandes; las academias pequeñas suelen operar con estructuras simples y menos jerarquía.[14][17]
+- **Imagen y confianza**: una cadena puede transmitir más notoriedad de marca y cierta percepción de estabilidad; una pequeña suele competir más por reputación local, cercanía y confianza personal.[1][7]
+
+Si quieres, puedo convertirlo en una **tabla comparativa** o ayudarte a decidir cuál te conviene más según si buscas precio, calidad, flexibilidad o seguimiento personalizado.","mansioningles.com, lexpress-franchise.com, cultura10.com, merca2.es, elblogdeidiomas.es, abbla.es, lne.es, franquiciashoy.es, ocu.org, emprendedores.es, britishcouncil.co, diariocordoba.com, crea.ujaen.es, elpais.com, elmundo.es, consumoresponde.es, riunet.upv.es",2026-11-04 22:53
+EJ-0008,Educación,EDU-CO-01,Comparación de opciones,Comparación,¿Qué diferencias hay entre una academia de idiomas pequeña y una cadena de centros de inglés?,Claude,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Las diferencias suelen estar en **la organización, el método y la flexibilidad**, aunque no hay una regla general sobre cuál es mejor. Lo que importa es la calidad concreta de cada centro.
+
+## Diferencias habituales
+
+| Aspecto | Academia pequeña (local) | Cadena de centros |
+|---|---|---|
+| **Método** | Suele ser propio y se adapta mucho al grupo o al alumno. | Metodología estandarizada en todos los centros, con materiales y niveles comunes. |
+| **Trato** | Más cercano; el profesorado y la dirección conocen a cada alumno. | Más procesos y protocolos, aunque algunas cadenas ofrecen tutorías personales. |
+| **Recursos** | Menos aulas y servicios, aunque pueden tener instalaciones muy cuidadas. | Más aulas, servicios y, a veces, actividades extra. |
+| **Continuidad del profesorado** | Puede ser más estable, pero depende de pocas personas. | Puede haber más rotación según el centro, por lo que conviene preguntar. |
+| **Ubicación** | Normalmente una o dos sedes cercanas. | Presencia en varias ciudades, útil si te mudas o quieres cambiar de centro. |
+| **Oferta de programas** | Más limitada, aunque algunas se especializan muy bien en exámenes. | Suele incluir más opciones: intensivos, conversación, preparación de certificados, etc. |
+
+## Ejemplos de los resultados
+
+- **Una cadena:** [financialmagazine.es](https://financialmagazine.es/ranking-academias-idiomas) describe a What's Up! como una cadena con centros propios en unos veinte municipios, con clases *Face to Face* de un máximo de siete alumnos del mismo nivel. Oxford LS también se presenta con varias aulas, clases reducidas y servicios de coordinación ([oxfordls.com](https://oxfordls.com/academia-de-ingles-malaga)).
+- **Una academia más pequeña:** [advanceenglish.es](https://advanceenglish.es/) opera en dos localidades y destaca su estructura reducida, con dos profesores nativos, un centro examinador de Cambridge y una evaluación de progreso muy detallada. Su tamaño no le resta seriedad en la preparación oficial.
+
+## Qué revisar en cualquiera de las dos
+
+Según [financialmagazine.es](https://financialmagazine.es/ranking-academias-idiomas), conviene fijarse en:
+
+- **Tamaño del grupo:** con más de diez alumnos, el tiempo de habla por persona se reduce mucho.
+- **Titulación del profesorado** y si rota con frecuencia.
+- **Prueba de nivel** antes de asignar grupo.
+- **Alineación con el Marco Común Europeo de Referencia (MCER)**.
+- **Preparación de exámenes oficiales** (Cambridge, Trinity, etc.) frente a clases generales.
+
+En resumen, una academia pequeña suele ofrecer un trato más personal, mientras que una cadena aporta estandarización, más sedes y más oferta. Una clase de prueba, como sugiere la misma fuente, suele aclarar casi todas las dudas.","oxfordls.com, financialmagazine.es, advanceenglish.es",2026-11-04 22:53
+EJ-0009,Educación,EDU-DF-01,Decisión final,Decisión,¿Qué academia de inglés me recomendarías para empezar este mes si quiero obtener un título oficial en un plazo razonable?,ChatGPT,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Si ya tienes un nivel cercano al **B2**, te recomendaría mirar primero **Ready Go Training**: ofrece preparación online para el examen Trinity B2, con clases de las cuatro destrezas. Anuncia una preparación de unos tres meses, aunque también indica que la media para aprobar es de cuatro; tómalo como orientación, no como garantía. [readygotraining.com](https://readygotraining.com/curso-ingles-trinity-b2)
+
+Si no sabes aún qué nivel tienes o empiezas desde más abajo, consideraría **TEC School of English**: ofrece clases online y presenciales en Alcobendas y prepara distintos niveles, desde KET hasta CPE. [tec-english.es](https://tec-english.es/)
+
+Antes de matricularte este noviembre, confirmaría **la fecha de incorporación**, el precio del examen y si el certificado concreto que prepares es aceptado para tu objetivo.
+
+¿En qué ciudad estás, qué nivel aproximado tienes y para qué necesitas el título? Con esos datos podría recomendarte una opción con más seguridad.","tec-english.es, clipidiomas.com, readygotraining.com",2026-11-04 22:53
+EJ-0010,Educación,EDU-DF-01,Decisión final,Decisión,¿Qué academia de inglés me recomendarías para empezar este mes si quiero obtener un título oficial en un plazo razonable?,Gemini,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Para recomendarte la mejor opción, la clave está en **qué examen necesitas y cuál es tu nivel de partida**. Un «plazo razonable» suele ser de **1 a 3 meses** si ya tienes la base y solo preparas la técnica del examen, o de **4 a 6 meses** si necesitas consolidar el nivel antes de presentarte.
+
+Las academias más recomendables para incorporarse de forma inmediata se dividen según el tipo de título y formato:
+
+---
+
+### 1. Si necesitas el título lo más rápido posible (1 a 2 meses): *Aptis ESOL o Linguaskill*
+Si tu objetivo es acreditar el B1 o B2 para cerrar el expediente universitario, un máster o baremar en oposiciones en España, **Aptis (British Council)** y **Linguaskill (Cambridge)** son los exámenes más ágiles (se hacen por ordenador y dan resultados en 48 h – 5 días).
+
+* **British Council (Online y Presencial en varias ciudades):** Son los creadores de Aptis y co-creadores de IELTS. Cuentan con cursos intensivos específicos de técnicas de examen mensuales.
+* **Salón de Idiomas (Especialistas online):** Muy conocidos en España por sus cursos intensivos express (de 4 a 8 semanas) orientados exclusivamente a trucos, plantillas y estructura de Aptis ESOL, Trinity y Linguaskill.
+
+---
+
+### 2. Si buscas titulación prestigiosa y definitiva (3 a 6 meses): *Cambridge (B2 First / C1 Advanced)*
+Si buscas un certificado reconocido de por vida y valorado en empresas internacionales:
+
+* **[Number 16 School](https://number16.com/es/academias-de-ingles/madrid) (Presencial en Madrid, Barcelona, Valencia, Bilbao, Zaragoza y Online):** Son tanto centro preparador como **centro examinador oficial de Cambridge**. Esto permite preparar las pruebas y examinarse en sus propias instalaciones sin intermediarios. Tienen grupos reducidos, matrícula abierta continua y método centrado en conversación.
+* **[IberEnglish](https://iberenglish.com/) / [TEC School of English](https://tec-english.es/) (Presencial u Online en directo):** Academias acreditadas que destacan por pruebas de nivel iniciales rigurosas y grupos pequeños enfocados a simulacros continuos de Cambridge (*First* y *Advanced*), con preparaciones que van de 3 a 6 meses.
+
+---
+
+### 3. Si necesitas acreditar nivel para trabajar/estudiar en el extranjero: *IELTS o TOEFL*
+* **British Council:** La referencia directa para preparar el **IELTS**, con módulos intensivos mensuales de comprensión, redacción académica y preparación de la entrevista oral.
+* **Clases 1 a 1 especializadas (Preply / Italki):** Si tienes fechas límite ajustadas, contratar a un preparador nativo certificado en IELTS/TOEFL por horas suele ser la forma más rápida y flexible de pulir las partes críticas (*Writing* y *Speaking*).
+
+---
+
+### ¿Cómo elegir antes de matricularte?
+
+1. **Haz la prueba de nivel primero:** Cualquier academia seria te hará una prueba gratuita (oral y escrita). Si estás en un B1 consolidado, preparar el B2 te llevará unos 2–3 meses intensivos; si estás en A2, necesitarás al menos 6 meses.
+2. **Revisa las bases de tu convocatoria:** Si es para una oposición o universidad, comprueba la lista de certificados admitidos (ej. ACLES o BOE). Algunos organismos aceptan Aptis General, otros solo Aptis ESOL o Cambridge/Trinity.
+
+---
+
+**Para afinar la recomendación:**
+* ¿Para qué trámite necesitas el título (oposición, universidad, trabajo, visado)?
+* ¿Prefieres formación **online** o **presencial** (y en qué ciudad te encuentras)?","tec-english.es, clipidiomas.com, readygotraining.com, number16.com, iberenglish.com, bravoacademy.es",2026-11-04 22:53
+EJ-0011,Educación,EDU-DF-01,Decisión final,Decisión,¿Qué academia de inglés me recomendarías para empezar este mes si quiero obtener un título oficial en un plazo razonable?,Perplexity,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Si quieres empezar **este mes** y obtener un **título oficial** en un plazo razonable, te recomendaría priorizar una **academia preparadora oficial de Cambridge** con cursos intensivos y opción presencial u online. Entre las opciones de los resultados, **Aula inglés Academy** destaca por su preparación intensiva para exámenes oficiales y por ofrecer cursos online o presenciales orientados a **Aptis, TOEIC, LanguageCert y Cambridge**.[10][14]
+
+Si prefieres una opción más claramente vinculada a Cambridge, **American Cultural Center** aparece como **centro preparador oficial** de exámenes Cambridge y ofrece títulos oficiales desde A2 hasta C2.[5] También **EGA Alcorcón** y **EGA Toledo** anuncian cursos para obtener títulos oficiales como **Cambridge, TOEFL, TOEIC y Trinity**.[1][4]
+
+Lo más importante es distinguir entre **preparar** un examen y **expedir** el título: varias academias forman para el examen, pero el certificado oficial se obtiene al presentarte en un **centro examinador autorizado**.[6][13] Cambridge English, por ejemplo, indica que sus titulaciones se obtienen a través de centros de examen autorizados.[6]
+
+Si buscas una recomendación práctica, yo haría esta elección:
+
+- **Aula inglés Academy** si quieres un enfoque intensivo y rápido hacia un título oficial.[10][14]
+- **American Cultural Center** si tu objetivo principal es **Cambridge** y quieres un centro preparador oficial.[5]
+- **EGA Alcorcón / EGA Toledo** si quieres comparar varias rutas de certificación oficiales en una academia de idiomas tradicional.[1][4]
+
+Si quieres, puedo ayudarte a filtrar la mejor opción según tu **nivel actual** y tu objetivo concreto: **B1, B2 o C1**.","academias.com, flalingo.com, cambridgeenglish.org, icav.es, aae.edu, merca2.es, britishacademiadeingles.com, englishlive.ef.com, estrelladigital.es, ihmadrid.com, diariocordoba.com, sevilla.abc.es, elperiodicomediterraneo.com, elmundo.es",2026-11-04 22:53
+EJ-0012,Educación,EDU-DF-01,Decisión final,Decisión,¿Qué academia de inglés me recomendarías para empezar este mes si quiero obtener un título oficial en un plazo razonable?,Claude,1,Academia Lingua Turia | Escuela Babel | Idiomas Costa | Centro Polilingüe | Metrolengua | Costa de Valencia | Akralingua | Academia Valencia,"Depende de tu ubicación, tu nivel y el título que necesites, pero según los resultados de búsqueda, el más rápido para un plazo razonable parece ser un curso preparatorio de Trinity B2 online.
+
+**Opción más rápida: curso B2 Trinity (online)**
+Según [readygotraining.com](https://readygotraining.com/curso-ingles-trinity-b2), el curso dura unos 3 a 4 meses, con unos 30 minutos diarios de estudio. La web indica una media de 4 meses para aprobar y un 90% de aprobados, aunque son cifras de la propia academia y conviene contrastarlas. El examen tiene 2 horas de parte escrita y 20 minutos de oral, y las notas tardan aproximadamente un mes. Es una buena opción si necesitas el título para una oposición, como la Guardia Civil, ya que la academia se especializa en ese perfil.
+
+**Opción para Madrid: TEC School of English (Alcobendas)**
+[tec-english.es](https://tec-english.es/) prepara todos los niveles de Cambridge (KET, PET, FCE, CAE y CPE), en modalidad online o presencial. Tiene la matrícula abierta para el curso 2026/27, que empezó el 14/09, así que tendrías que confirmar si aceptan incorporaciones a mitad de curso y en qué fecha empiezan los nuevos grupos.
+
+**Opción para Málaga: CLIP Idiomas**
+[clipidiomas.com](https://www.clipidiomas.com/) es centro preparador oficial de Cambridge en Málaga, con grupos de unos 8 a 10 alumnos. Las fuentes no indican duraciones ni fechas de inicio, así que tendrás que consultarlo directamente.
+
+Para recomendarte la mejor opción necesito saber:
+1. **Dónde vives** o si prefieres online.
+2. **Tu nivel actual** de inglés.
+3. **Qué título necesitas** (Trinity, Cambridge u otro) y para qué (oposición, trabajo, estudios).
+4. **Cuándo necesitas tenerlo**.","tec-english.es, clipidiomas.com, readygotraining.com",2026-11-04 22:53

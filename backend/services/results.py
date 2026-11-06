@@ -21,7 +21,7 @@ TABLE_TITLES = {
     "T1": "Ranking de marcas por score", "T2": "Marca por motor", "T3": "Embudo por intención", "T4": "Marca por ciudad",
     "T5": "Marca por familia de prompt", "T6": "Perfil de fuentes por marca", "T7": "Dominios más citados", "T8": "Duelos 1 a 1",
     "T9": "Calidad de la mención asistida", "T10": "Consistencia entre repeticiones", "T11": "Brecha frente al líder por intención",
-    "T12": "Ejecuciones sin búsqueda por motor",
+    "T12": "Ejecuciones sin búsqueda por motor", "T13": "Marcas recomendadas fuera del estudio",
 }
 NO_APLICA = {
     "T4": "El estudio no tiene prompts de ciudad.", "T8": "Los duelos 1 a 1 solo aplican a la visibilidad asistida.",
@@ -102,6 +102,11 @@ def _extra(store: ProjectStore, pid: str) -> dict[str, Any]:
     return read_json(store.run_dir(pid) / "market_extra.json", {}) or {}
 
 
+def _a_ficha(texto: str) -> str:
+    """Prospecto sin brief: «el brief» pasa a «la ficha» y «del brief» a «de la ficha»."""
+    return re.sub(r"\bel brief\b", "la ficha", re.sub(r"\bdel brief\b", "de la ficha", texto))
+
+
 def get_market(store: ProjectStore, pid: str) -> dict[str, Any]:
     data = read_json(run_file(store, pid, "market.json", "market"))
     excl = set(_extra(store, pid).get("excluidas", []))
@@ -109,7 +114,14 @@ def get_market(store: ProjectStore, pid: str) -> dict[str, Any]:
     out = mc.model_dump(mode="json")
     for m in out["marcas"]:
         m["excluida"] = m["nombre"] in excl
-    out["candidatas_no_catalogadas"] = _candidatas(store, pid)
+    # La lista heurística sin filtrar no sale de la API: la tabla de Competencia usa /market/discovered (filtrada por el modelo)
+    out["candidatas_no_catalogadas"] = []
+    out["discrepancias_brief"] = [d for d in out["discrepancias_brief"] if "marcas candidatas fuera de catálogo" not in d]
+    if store.require(pid).get("tipo") == "prospecto":  # sin brief: el contraste es entre la ficha y los datos
+        out["discrepancias_brief"] = [_a_ficha(d) for d in out["discrepancias_brief"]]
+        for m in out["marcas"]:
+            if m.get("nota"):
+                m["nota"] = _a_ficha(m["nota"])
     return out
 
 
@@ -126,6 +138,50 @@ def _candidatas(store: ProjectStore, pid: str) -> list[str]:
         return list(discover_uncataloged_brands(ej, load_marcas(sf.study_file(d, "marcas"))))
     except Exception:
         return []
+
+
+def get_discovered(store: ProjectStore, pid: str) -> dict[str, Any]:
+    """Marcas que los asistentes recomiendan y no están en marcas.csv (extracción sobre las respuestas ya guardadas, sin LLM)."""
+    store.require(pid)
+    from geo.discovery import descubrir_filtrado
+    from geo.loader import load_ejecuciones, load_marcas
+    from geo.prompts_select import is_kit_study
+
+    d = store.study_dir(pid)
+    ej_csv, marcas_csv = sf.study_file(d, "ejecuciones"), sf.study_file(d, "marcas")
+    if is_kit_study(d) or not ej_csv.exists() or not marcas_csv.exists():
+        return {"candidatas": [], "aviso": None}
+    ej = load_ejecuciones(path=ej_csv, prompts_path=sf.study_file(d, "banco_prompts"))
+    ficha = inputs.current_ficha(store, pid)
+    excluir = [ficha.marca, *ficha.competidores_declarados] if ficha else []
+    from backend.services import estimates
+    from geo.sectors import sector_granular
+
+    # Una sola llamada barata (modelo del juez, cacheada) que deja solo marcas reales; si falla, la lista automática con un aviso
+    candidatas, aviso = descubrir_filtrado(ej, load_marcas(marcas_csv), excluir=excluir, sector=sector_granular(ficha) if ficha else "",
+                                           provider=estimates.effective_provider(store, pid))
+    from geo.findings import es_institucion_publica
+
+    return {"candidatas": [{**c, "dominio": c["dominio"] or None, "institucion_publica": es_institucion_publica(c["nombre"])} for c in candidatas],
+            "aviso": aviso}
+
+
+def add_discovered(store: ProjectStore, pid: str, nombres: list[str]) -> dict[str, Any]:
+    """Añade al estudio (marcas.csv, nivel contexto) las candidatas elegidas. Después hay que recalcular desde la detección."""
+    disponibles = {c["nombre"]: c for c in get_discovered(store, pid)["candidatas"]}
+    elegidas = [disponibles[n] for n in dict.fromkeys(nombres) if n in disponibles]
+    if not elegidas:
+        raise unprocessable("candidatas_no_validas", "Ninguna de las marcas elegidas está entre las recomendadas sin monitorizar.")
+    study = store.study_dir(pid)
+    marcas = sf.read_brands(study)
+    for c in elegidas:
+        marcas.append({"nombre": c["nombre"], "nivel": "contexto", "rol": "Competidor recomendado por los asistentes", "dominio": c["dominio"] or "", "alias": []})
+    ficha = inputs.current_ficha(store, pid)
+    probs = sf.validate_brands(marcas, ficha.marca if ficha else None, list(ficha.competidores_declarados or []) if ficha else [])
+    if probs:
+        raise unprocessable("marcas_invalidas", "; ".join(probs), {"errores": probs})
+    sf.write_brands(study, marcas)
+    return {"anadidas": [c["nombre"] for c in elegidas], "marcas": len(marcas)}
 
 
 def put_market(store: ProjectStore, pid: str, payload: dict[str, Any]) -> dict[str, Any]:
@@ -230,10 +286,14 @@ def plan_warnings(plan: Plan, ficha: FichaMarca, hallazgos: list[Hallazgo]) -> t
     return avisos, [{"semana": int(s), "horas": float(h), "capacidad": CAPACIDAD_SEMANAL_H} for s, h in sorted(carga.items())]
 
 
+from geo.sectors import select_profile  # noqa: E402
+
+
 def _plan_response(store: ProjectStore, pid: str, plan: Plan, ficha: FichaMarca, hall: list[Hallazgo], extra: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     avisos, carga = plan_warnings(plan, ficha, hall)
     return {"plan": plan.model_dump(mode="json"), "avisos": (extra or []) + avisos, "presupuesto_min_eur": ficha.presupuesto_min_eur,
-            "presupuesto_max_eur": ficha.presupuesto_max_eur, "carga_semanal": carga, "aprobado": _checkpoint_ok(store, pid, 3)}
+            "presupuesto_max_eur": ficha.presupuesto_max_eur, "carga_semanal": carga, "aprobado": _checkpoint_ok(store, pid, 3),
+            "responsables": list(select_profile(ficha).get("responsables") or [])}
 
 
 def get_plan(store: ProjectStore, pid: str) -> dict[str, Any]:
@@ -317,7 +377,9 @@ def get_diagnosis(store: ProjectStore, pid: str, ambito: str) -> dict[str, Any]:
             no_aplica[tid] = NO_APLICA.get(tid, "No hay datos para este ámbito.")
             continue
         graficos[tid] = _records(df)
-    return {"ambito": ambito, "marca_proyecto": metrics.get("marca_brief") or "", "lider": metrics.get("lider_espontaneo"),
+    sin = bool(metrics.get("sin_apariciones")) and ambito == "espontanea"
+    return {"ambito": ambito, "marca_proyecto": metrics.get("marca_brief") or "", "lider": None if sin else (metrics.get("lider_espontaneo") or None),
+            "sin_apariciones": sin,
             "indicadores": _clean(indicadores), "graficos": graficos, "no_aplica": no_aplica}
 
 
@@ -371,11 +433,11 @@ def _executions_df(store: ProjectStore, pid: str) -> pd.DataFrame:
     return df
 
 
-def _exec_row(r: pd.Series) -> dict[str, Any]:
-    return {"ejecucion_id": r["Ejecucion_ID"], "prompt_id": r["Prompt_ID"], "familia": r.get("Familia", ""), "intencion": r.get("Intención", ""),
+def _exec_row(r: pd.Series, modelos: dict[str, str] | None = None, busquedas: dict[str, str] | None = None) -> dict[str, Any]:
+    return {"modelo": (modelos or {}).get(r["Ejecucion_ID"]), "busqueda": (busquedas or {}).get(r["Ejecucion_ID"]), **{"ejecucion_id": r["Ejecucion_ID"], "prompt_id": r["Prompt_ID"], "familia": r.get("Familia", ""), "intencion": r.get("Intención", ""),
             "instanciacion": r["instanciacion"], "ambito": r["ambito"], "motor": r["Motor"], "repeticion": int(r["Repetición"] or 0),
             "ciudad": r["ciudad"] if isinstance(r["ciudad"], str) else None, "prompt": r["Prompt ejecutado"],
-            "marcas_a_evaluar": [m.strip() for m in r["Marcas a evaluar"].split("|") if m.strip()], "fecha": r.get("Fecha/hora", "")}
+            "marcas_a_evaluar": [m.strip() for m in r["Marcas a evaluar"].split("|") if m.strip()], "fecha": r.get("Fecha/hora", "")}}
 
 
 def list_executions(store: ProjectStore, pid: str, *, motor: str | None = None, familia: str | None = None, intencion: str | None = None, ambito: str | None = None,
@@ -404,8 +466,10 @@ def list_executions(store: ProjectStore, pid: str, *, motor: str | None = None, 
     if q:
         needle = q.strip().lower()
         df = df[df["Prompt ejecutado"].str.lower().str.contains(needle, regex=False) | df["Respuesta completa"].str.lower().str.contains(needle, regex=False)]
+    modelos = sf.execution_models(store.study_dir(pid))
+    busquedas = sf.execution_searches(store.study_dir(pid))
     page = df.iloc[(pagina - 1) * tamano: pagina * tamano]
-    return {"total": int(len(df)), "pagina": pagina, "tamano": tamano, "filas": [_exec_row(r) for _, r in page.iterrows()]}
+    return {"total": int(len(df)), "pagina": pagina, "tamano": tamano, "filas": [_exec_row(r, modelos, busquedas) for _, r in page.iterrows()]}
 
 
 def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
@@ -435,7 +499,7 @@ def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
             except ValueError:
                 cat[x["Dominio"].lower()] = (x["Tipo_de_fuente"], float("nan"))
     fuentes = []
-    for dom in [s.strip() for s in r.get("Fuentes citadas", "").split("|") if s.strip()]:
+    for dom in [s.strip() for s in re.split(r"[|,;]", r.get("Fuentes citadas", "")) if s.strip()]:
         tipo, cal = cat.get(dom.lower(), (None, float("nan")))
         fuentes.append({"dominio": dom, "tipo": tipo, "calidad": None if cal != cal else cal})
     evals: list[dict[str, Any]] = []
@@ -448,22 +512,101 @@ def get_execution(store: ProjectStore, pid: str, eid: str) -> dict[str, Any]:
                 "tipo_mencion": e.get("tipo_mencion"), "fuerza": int(e["fuerza"]), "sentimiento": e.get("sentimiento"), "tipo_fuente": e.get("tipo_fuente"),
                 "calidad_fuente": None if pd.isna(e.get("calidad_fuente")) else float(e["calidad_fuente"]), "juez": str(e.get("juez", "")),
                 "confianza": float(e.get("confianza_juez", 0.0) or 0.0), "discrepancia": bool(e.get("discrepancia", False)), "fragmento": e.get("fragmento")}))
-    return {"fila": _exec_row(r), "respuesta": resp, "resaltados": resaltados, "fuentes": fuentes, "evaluaciones": evals}
+    return {"fila": _exec_row(r, sf.execution_models(d), sf.execution_searches(d)), "respuesta": resp, "resaltados": resaltados, "fuentes": fuentes, "evaluaciones": evals}
 
 
 # ---------------------------------------------------------------- propuesta
+# Versiones de prompt cuyo modelo da origen a lo que produce cada paso (en `write` también corre el revisor).
+_ORIGEN_VERSIONES: dict[str, tuple[str, ...]] = {
+    "intake": ("intake",), "judge": ("judge",), "plan": ("strategy",), "write": ("writer",), "review": ("compliance",),
+}
+
+
+def _modelo_real(trace: dict[str, Any], step: str) -> str | None:
+    """Modelo que respondió de verdad en el paso, según su traza (nunca el configurado en Ajustes)."""
+    por_version = trace.get("model_por_version") or {}
+    for prefijo in _ORIGEN_VERSIONES.get(step, ()):
+        for version, modelo in por_version.items():
+            if version.startswith(prefijo) and modelo:
+                return str(modelo)
+    modelo = trace.get("model")
+    return str(modelo) if modelo else None
+
+
 def _step_origin(store: ProjectStore, pid: str, step: str) -> dict[str, Any]:
     """Etiqueta de origen según la traza del paso (regla 0.1): `ia` solo si lo hizo un LLM real y no se degradó."""
     st = store.read_state(pid)
-    entries = [json.loads(line) for line in (store.run_dir(pid) / "trace.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()] \
-        if (store.run_dir(pid) / "trace.jsonl").exists() else []
+    entries = [json.loads(line) for line in (store.run_dir(pid) / "trace.jsonl").read_text(encoding="utf-8").splitlines() if line.strip()]         if (store.run_dir(pid) / "trace.jsonl").exists() else []
     t = next((e for e in reversed(entries) if e.get("step") == step), {})
     provider = t.get("provider") or st.get("provider") or "mock"
     if provider == "openrouter" and not t.get("degradado") and step not in (st.get("degradados") or {}):
-        key = "estrategia_y_redaccion" if step == "write" else "juez_y_revisor"
-        modelo = t.get("model") if t.get("provider") and t.get("model") not in (None, "", "mock") else (st.get("models") or {}).get(key) or t.get("model")
-        return {"origen": "ia", "modelo": modelo or None}
+        return {"origen": "ia", "modelo": _modelo_real(t, step)}
     return {"origen": "automatico", "modelo": None}
+
+
+_ROLES_META: tuple[tuple[str, str], ...] = (
+    ("intake", "Ficha de la marca"), ("judge", "Juez de las respuestas"), ("plan", "Estrategia y plan"),
+    ("write", "Redacción de la propuesta"), ("review", "Revisión normativa"),
+)
+
+
+def _proposal_meta(store: ProjectStore, pid: str) -> dict[str, Any] | None:
+    """Anexo de metadatos con los modelos que respondieron de verdad (trazas y metadatos del estudio)."""
+    st = store.read_state(pid)
+    tp = store.run_dir(pid) / "trace.jsonl"
+    entries = [json.loads(x) for x in tp.read_text(encoding="utf-8").splitlines() if x.strip()] if tp.exists() else []
+    modelos: list[dict[str, str]] = []
+    if (st.get("provider") or "mock") == "openrouter":
+        for step, rol in _ROLES_META:
+            t = next((e for e in reversed(entries) if e.get("step") == step), {})
+            if t.get("degradado") or step in (st.get("degradados") or {}):
+                continue
+            m = _modelo_real(t, step)
+            if m:
+                modelos.append({"rol": rol, "modelo": m})
+    study = store.study_dir(pid)
+    busquedas = sf.engine_searches(study)
+    motores = [{"motor": k, "modelos": v, "busqueda": busquedas.get(k)} for k, v in sf.engine_models(study).items()]
+    if not modelos and not motores:
+        return None
+    ej = sf.study_file(study, "ejecuciones")
+    return {"modelos": modelos, "motores": motores, "ejecuciones": int(len(sf.read_csv(ej))) if ej.exists() else None,
+            "limitacion_busqueda": sf.search_limitation(study)}
+
+
+_CAMPOS = {
+    "restricciones_normativas": "La ficha no incluye restricciones normativas específicas",
+    "tono": "La ficha no indica el tono de comunicación",
+    "audiencia": "La ficha no indica la audiencia",
+    "formato": "La ficha no indica el formato del entregable",
+    "objetivo_principal": "La ficha no incluye el objetivo principal",
+}
+_TERMINOS_INTERNOS = (
+    (re.compile(r"fuentes_catalogo\.csv", re.I), "las fuentes del estudio"), (re.compile(r"banco_prompts\.csv", re.I), "el banco de preguntas"),
+    (re.compile(r"marcas\.csv", re.I), "las marcas del estudio"), (re.compile(r"metrics\.json", re.I), "las métricas del estudio"),
+    (re.compile(r"\bFichaMarca\b"), "la ficha"), (re.compile(r"\bfichas?_?marca\b", re.I), "la ficha"),
+)
+_JSON_SUELTO = re.compile(r'^\s*"?(\w+)"?\s*:\s*(\[\s*\]|\{\s*\}|""|null|"[^"]*"|\[.*\])\s*,?\s*$')
+
+
+def _sin_terminos_internos(texto: str) -> str:
+    for patron, claro in _TERMINOS_INTERNOS:
+        texto = patron.sub(claro, texto)
+    return texto
+
+
+def _incidencia_visible(i: dict[str, Any], prospecto: bool) -> dict[str, Any] | None:
+    """Aviso del sello tal como se lee en pantalla: sin nombres de campo, JSON ni ficheros internos. En prospecto (no hay brief)
+    no se muestran los avisos de campos vacíos de la ficha."""
+    texto, sugerencia = str(i.get("texto", "")), i.get("sugerencia") or None
+    m = _JSON_SUELTO.match(texto)
+    if i.get("tipo") == "campo_vacio" and m:
+        if prospecto:
+            return None
+        texto = _CAMPOS.get(m.group(1), "La ficha tiene un campo sin completar")
+        sugerencia = None  # el aviso ya dice qué falta; la sugerencia del modelo habla de campos del esquema
+    return {"tipo": i.get("tipo", ""), "texto": _sin_terminos_internos(texto), "sugerencia": _sin_terminos_internos(sugerencia) if sugerencia else None,
+            "bloqueante": bool(i.get("bloqueante"))}
 
 
 def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
@@ -478,7 +621,7 @@ def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
     sello = {"cifras_verificadas": int(rev.get("cifras_verificadas", 0)), "cifras_no_trazables": int(rev.get("cifras_no_trazables", 0)),
              "incidencias_normativas": sum(1 for i in inc if i.get("tipo") in ("promesa_resultado", "comparativa_denigratoria", "claim_sanitario", "normativa")),
              "entidades_fuera_catalogo": sum(1 for i in inc if "entidad" in str(i.get("tipo", ""))),
-             "incidencias": [{"tipo": i.get("tipo", ""), "texto": i.get("texto", ""), "sugerencia": i.get("sugerencia") or None, "bloqueante": bool(i.get("bloqueante"))} for i in inc],
+             "incidencias": [v for v in (_incidencia_visible(i, prop["modo"] == "prospecto") for i in inc) if v is not None],
              "aprobado": bool(rev.get("aprobado", False))}
     correo = None
     if prop["modo"] == "prospecto":
@@ -487,7 +630,7 @@ def get_proposal(store: ProjectStore, pid: str) -> dict[str, Any]:
         if m:
             correo = {"asunto": m.group(1).strip(), "cuerpo": txt[m.end():].strip()}
     exports = [f for f in ("docx", "md") if any(store.exports_dir(pid).glob(f"propuesta_*.{f}"))]
-    return {"modo": prop["modo"], "marca": prop["marca"], "secciones": secciones, "sello": sello, "correo": correo, "exportaciones": exports}
+    return {"modo": prop["modo"], "marca": prop["marca"], "secciones": secciones, "sello": sello, "correo": correo, "exportaciones": exports, "metadatos": _proposal_meta(store, pid)}
 
 
 def export_path(store: ProjectStore, pid: str, fmt: str) -> Path:

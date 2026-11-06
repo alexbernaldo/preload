@@ -248,6 +248,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/estimates/total": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Estimación del lanzamiento completo (estudio en vivo + análisis) */
+        get: operations["get_estimates_total"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/estimates/analysis": {
         parameters: {
             query?: never;
@@ -379,6 +396,40 @@ export interface paths {
         /** Guarda la ficha */
         put: operations["put_projects_id_ficha"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/market/discovered": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Marcas recomendadas que no se monitorizan */
+        get: operations["get_projects_id_market_discovered"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/projects/{id}/market/discovered/add": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Añade candidatas al estudio */
+        post: operations["post_projects_id_market_discovered_add"];
         delete?: never;
         options?: never;
         head?: never;
@@ -956,6 +1007,16 @@ export interface components {
             espontaneas: number;
             asistidas: number;
             ciudades?: string[];
+            /** @description Modelo(s) que respondieron de verdad por motor (solo estudio en vivo). */
+            modelos_motor?: {
+                [key: string]: string[];
+            } | null;
+            /** @description Búsqueda que usó cada motor (nativa o externa, con proveedor y número de resultados). */
+            busquedas_motor?: {
+                [key: string]: string;
+            } | null;
+            /** @description Frase de limitación metodológica si alguna búsqueda no es la nativa del asistente. */
+            limitacion_busqueda?: string | null;
         };
         UploadResult: {
             informes: components["schemas"]["ValidationFile"][];
@@ -1026,6 +1087,24 @@ export interface components {
             tasa_aparicion_espontanea: number;
             nota?: string;
             excluida?: boolean;
+        };
+        DiscoveredBrands: {
+            candidatas: {
+                nombre: string;
+                apariciones: number;
+                motores: string[];
+                dominio?: string | null;
+                evidencia_ids: string[];
+                institucion_publica?: boolean;
+            }[];
+            aviso?: string | null;
+        };
+        AddDiscovered: {
+            nombres: string[];
+        };
+        AddedBrands: {
+            anadidas: string[];
+            marcas: number;
         };
         ContrasteMercado: {
             marcas: components["schemas"]["MarcaMercado"][];
@@ -1132,6 +1211,8 @@ export interface components {
                 capacidad: number;
             }[];
             aprobado: boolean;
+            /** @description Responsables válidos según el perfil de sector (sin «equipo médico» fuera de salud). */
+            responsables?: string[] | null;
         };
         SimulateRequest: {
             cambios: {
@@ -1153,6 +1234,8 @@ export interface components {
             ambito: "espontanea" | "asistida";
             marca_proyecto: string;
             lider?: string | null;
+            /** @description Ninguna marca monitorizada aparece en las respuestas (solo ámbito espontáneo). */
+            sin_apariciones?: boolean;
             indicadores: {
                 [key: string]: unknown;
             };
@@ -1186,6 +1269,10 @@ export interface components {
             prompt: string;
             marcas_a_evaluar?: string[];
             fecha?: string;
+            /** @description Id del modelo que respondió esta ejecución (solo estudio en vivo). */
+            modelo?: string | null;
+            /** @description Búsqueda que usó esta ejecución (solo estudio en vivo). */
+            busqueda?: string | null;
         };
         ExecutionPage: {
             total: number;
@@ -1241,6 +1328,20 @@ export interface components {
             }[];
             aprobado: boolean;
         };
+        /** @description Anexo de metadatos con los modelos que respondieron de verdad. */
+        ProposalMeta: {
+            modelos: {
+                rol: string;
+                modelo: string;
+            }[];
+            motores: {
+                motor: string;
+                modelos: string[];
+                busqueda?: string | null;
+            }[];
+            ejecuciones?: number | null;
+            limitacion_busqueda?: string | null;
+        } | null;
         Proposal: {
             /** @enum {string} */
             modo: "cliente" | "prospecto";
@@ -1252,6 +1353,7 @@ export interface components {
                 cuerpo: string;
             } | null;
             exportaciones?: ("docx" | "md")[];
+            metadatos?: components["schemas"]["ProposalMeta"];
         };
         JudgeValidation: {
             disponible: boolean;
@@ -1339,11 +1441,29 @@ export interface components {
             clave_mascara?: string | null;
             modelos: components["schemas"]["ModelRoles"];
             limites: components["schemas"]["Limits"];
-            carpeta_datos: string;
-            modelos_inexistentes?: string[];
+            /** @description Oculta (null) en modo presentación. */
+            carpeta_datos?: string | null;
+            /** @description null si no se pudo consultar el catálogo de OpenRouter (modelos sin validar). */
+            modelos_inexistentes?: string[] | null;
+            /** @description Búsqueda web por motor (chatgpt, gemini, claude, perplexity): nativa, nativa:low, parallel:fast:3, exa:3, ninguna… */
+            busqueda?: {
+                [key: string]: string;
+            } | null;
+            /** @description Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas. */
+            modo_presentacion?: boolean;
+            /** @description Nombre de la agencia que firma el correo comercial del modo prospecto. */
+            agencia?: string;
+            /** @description Nombre del consultor que firma el correo comercial. */
+            consultor?: string;
         };
         SettingsUpdate: {
             clave?: string;
+            busqueda?: {
+                [key: string]: string;
+            };
+            agencia?: string;
+            consultor?: string;
+            modo_presentacion?: boolean;
             modelos?: components["schemas"]["ModelRoles"];
             limites?: components["schemas"]["Limits"];
         };
@@ -2095,6 +2215,48 @@ export interface operations {
             404: components["responses"]["NotFound"];
         };
     };
+    get_estimates_total: {
+        parameters: {
+            query: {
+                project_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Correcto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "pasos": [
+                     *         {
+                     *           "id": "judge",
+                     *           "nombre": "Juez",
+                     *           "llamadas": 624,
+                     *           "tokens_in": 900000,
+                     *           "tokens_out": 90000,
+                     *           "eur": 1.1
+                     *         }
+                     *       ],
+                     *       "total_llamadas": 624,
+                     *       "total_eur": 1.1,
+                     *       "minutos": 6.5,
+                     *       "supera_tope": false,
+                     *       "tope_eur": 15
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Estimate"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
     get_estimates_analysis: {
         parameters: {
             query: {
@@ -2532,6 +2694,57 @@ export interface operations {
             422: components["responses"]["Unprocessable"];
         };
     };
+    get_projects_id_market_discovered: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Correcto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoveredBrands"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+        };
+    };
+    post_projects_id_market_discovered_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddDiscovered"];
+            };
+        };
+        responses: {
+            /** @description Correcto */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AddedBrands"];
+                };
+            };
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["Unprocessable"];
+        };
+    };
     get_projects_id_market: {
         parameters: {
             query?: never;
@@ -2778,7 +2991,7 @@ export interface operations {
     get_projects_id_invalidation: {
         parameters: {
             query: {
-                cambio: "ficha" | "market" | "findings" | "plan";
+                cambio: "ficha" | "market" | "findings" | "plan" | "marcas";
             };
             header?: never;
             path: {

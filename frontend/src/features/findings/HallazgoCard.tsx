@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { Hallazgo } from '@/api/types'
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { Button, Chip, Dialog, EvidenceLink, Input, OriginTag, SourceNote, Textarea } from '@/components'
 import { formatValor } from '@/features/data/common'
 import type { FindingPatch } from './api'
@@ -9,11 +10,19 @@ const TONO_IMPACTO = { alto: 'bad', medio: 'warn', bajo: 'neutral' } as const
 const TONO_CONFIANZA = { alta: 'good', media: 'info', baja: 'warn' } as const
 
 /** Tarjeta de un hallazgo. La descripción con cifras la genera el código y no se edita a mano. */
+/** Tipo de hallazgo tal como se lee en pantalla (el valor interno va sin tildes). */
+const ETIQUETAS_TIPO: Record<string, string> = {
+  geografia: 'Geografía', motor: 'Motor', embudo: 'Embudo', competencia: 'Competencia', fuentes: 'Fuentes',
+  reputacion: 'Reputación', brief_vs_datos: 'Brief frente a datos', consistencia: 'Consistencia', perfil: 'Perfil',
+}
+export const etiquetaTipo = (tipo: string): string => ETIQUETAS_TIPO[tipo] ?? tipo
+
 export function HallazgoCard({ hallazgo: h, ocupado, onPatch }: {
   hallazgo: Hallazgo
   ocupado: boolean
   onPatch: (cambio: FindingPatch) => void
 }) {
+  const soloLectura = useEsSoloLectura()
   const estado = estadoHallazgo(h)
   const [editando, setEditando] = useState(false)
   const [titulo, setTitulo] = useState(h.titulo)
@@ -49,7 +58,7 @@ export function HallazgoCard({ hallazgo: h, ocupado, onPatch }: {
       </header>
       <p className="finding-desc">{h.descripcion}</p>
       <p className="finding-tags">
-        <Chip tone="info">{h.tipo}</Chip> {h.fase_embudo && <Chip tone="neutral">{h.fase_embudo}</Chip>}{' '}
+        <Chip tone="info">{etiquetaTipo(h.tipo)}</Chip> {h.fase_embudo && <Chip tone="neutral">{h.fase_embudo}</Chip>}{' '}
         <Chip tone={TONO_IMPACTO[h.impacto]}>Impacto {h.impacto}</Chip> <Chip tone={TONO_CONFIANZA[h.confianza]}>Confianza {h.confianza}</Chip>
         {(h.motores ?? []).length > 0 && <Chip tone="neutral">{`Motores: ${(h.motores ?? []).join(', ')}`}</Chip>}
         <OriginTag origen={h.origen?.origen ?? 'calculado'} modelo={h.origen?.modelo} />
@@ -62,9 +71,13 @@ export function HallazgoCard({ hallazgo: h, ocupado, onPatch }: {
         {verEvidencias ? 'Ocultar evidencias' : 'Ver evidencias'}
       </Button>
       <span className="finding-spacer" />
-        <Button size="sm" onClick={() => onPatch({ aprobado: true })} disabled={ocupado || estado === 'aprobado'}>Aprobar</Button>
-        <Button size="sm" variant="ghost" onClick={() => setDescartando(true)} disabled={ocupado || estado === 'descartado'}>Descartar</Button>
-        <Button size="sm" variant="ghost" onClick={() => setEditando(true)} disabled={ocupado || editando}>Editar título</Button>
+        {!soloLectura && (
+          <>
+            <Button size="sm" onClick={() => onPatch({ aprobado: true })} disabled={ocupado || estado === 'aprobado'}>Aprobar</Button>
+            <Button size="sm" variant="ghost" onClick={() => setDescartando(true)} disabled={ocupado || estado === 'descartado'}>Descartar</Button>
+            <Button size="sm" variant="ghost" onClick={() => setEditando(true)} disabled={ocupado || editando}>Editar título</Button>
+          </>
+        )}
       </footer>
       {verEvidencias && (
         <ul className="finding-evidence" aria-label={`Evidencias de ${h.id}`}>

@@ -1,6 +1,7 @@
 """Normalización de texto y segmentación por marca."""
 
 import re
+from contextvars import ContextVar
 import unicodedata
 
 from geo.schemas import Marca
@@ -53,7 +54,10 @@ def formato_es(texto: str) -> str:
     """
     if not texto:
         return texto
-    return _PCT_PEGADO.sub(" %", _NUM_TOKEN.sub(_numero_es, texto))
+    texto = _PCT_PEGADO.sub(" %", _NUM_TOKEN.sub(_numero_es, texto))
+    if _REDONDEO_HISTORICO.get():  # el caso del kit conserva sus textos verificados tal cual
+        return texto
+    return re.sub(r"(?<=\d) (?=[%€])", "\u00a0", texto)  # 21,3 % y 24.300 € no se parten en dos líneas
 
 
 def normalize(s: str) -> str:
@@ -186,3 +190,32 @@ def segmentos_por_marca(
             i += 1
 
     return segments
+
+
+_NEGRITA_CIFRA = re.compile(r"(\*{2}|__)(\s*[+-]?[\d][\d.,]*\s*(?:%|€|pp|pts|puntos|euros)?\s*)(\*{2}|__)")
+
+
+def quitar_negrita_en_cifras(texto: str) -> str:
+    """`**11.050 €**` -> `11.050 €`: las cifras salen sin Markdown en el texto final y en lo que se verifica."""
+    return _NEGRITA_CIFRA.sub(lambda m: m.group(2).strip(), texto) if texto else texto
+
+
+_REDONDEO_HISTORICO: ContextVar[bool] = ContextVar("redondeo_historico", default=False)
+
+
+def redondeo_historico(activo: bool) -> None:
+    """Activa el redondeo histórico (mitad al par) en el hilo actual: solo lo usa el caso del kit, cuyos textos están verificados."""
+    _REDONDEO_HISTORICO.set(activo)
+
+
+def redondear(x: float, nd: int | None = None) -> float | int:
+    """Redondeo «mitad hacia arriba» (21,25 -> 21,3), el mismo criterio que usa la interfaz. Limpia antes el ruido binario
+    (`21.249999999999996` es en realidad 21,25). Con `nd=None` devuelve un entero, como `round`."""
+    from decimal import ROUND_HALF_UP, Decimal
+
+    if _REDONDEO_HISTORICO.get():  # el caso del kit conserva sus textos verificados (round de Python, mitad al par)
+        return round(x) if nd is None else round(x, nd)
+    d = Decimal(repr(round(float(x), 9)))
+    if nd is None:
+        return int(d.quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    return float(d.quantize(Decimal(1).scaleb(-nd), rounding=ROUND_HALF_UP))

@@ -7,7 +7,7 @@ import { CHECKPOINTS, pct } from '@/features/data/common'
 import { useDiagnosis } from '@/features/diagnosis/api'
 import { useFicha } from '@/features/ficha/api'
 import { useFindings } from '@/features/findings/api'
-import { formatDate, formatEur, formatNum } from '@/lib/format'
+import { formatDate, formatEur, formatNum, formatScore } from '@/lib/format'
 import { usePlanResumen, useSelloRevisor } from './api'
 
 const ESTADO: Record<Project['estado'], { texto: string; tono: 'neutral' | 'info' | 'warn' | 'good' | 'bad' }> = {
@@ -40,10 +40,12 @@ function siguienteAccion(p: Project): { texto: string; ruta: string } | null {
 export default function ResumenPage() {
   const { id = '' } = useParams()
   const project = useProject(id)
-  const diag = useDiagnosis(id, 'espontanea')
-  const findings = useFindings(id)
-  const plan = usePlanResumen(id)
-  const sello = useSelloRevisor(id)
+  // Mientras corre el análisis los resultados aún no existen (409): no se piden hasta que pare, para no llenar la consola de errores
+  const parado = project.data !== undefined && project.data.estado !== 'en_ejecucion'
+  const diag = useDiagnosis(id, 'espontanea', parado)
+  const findings = useFindings(id, parado)
+  const plan = usePlanResumen(id, parado)
+  const sello = useSelloRevisor(id, parado)
   const ficha = useFicha(id)
 
   if (project.isPending) return <p role="status">Cargando el proyecto…</p>
@@ -59,16 +61,18 @@ export default function ResumenPage() {
     const i = diag.data.indicadores
     const fila = diag.data.graficos.T1?.find((f) => f.marca === diag.data.marcaProyecto)
     const fuente = fila ? <SourceNote tabla="T1" n={fila.n} /> : undefined
-    if (i.score_espontaneo !== undefined) {
-      kpis.push({ label: 'Score espontáneo', value: formatNum(i.score_espontaneo, 1), note: i.puesto_espontaneo !== undefined ? `Puesto ${formatNum(i.puesto_espontaneo)} de ${formatNum(i.total_marcas ?? 0)}` : undefined, source: fuente, highlight: true })
+    if (diag.data.sinApariciones) {
+      kpis.push({ label: 'Marcas que aparecen', value: 'Ninguna', note: 'Ninguna marca monitorizada aparece en las respuestas', highlight: true })
+    } else if (i.score_espontaneo !== undefined) {
+      kpis.push({ label: 'Score espontáneo', value: formatScore(i.score_espontaneo), note: i.puesto_espontaneo !== undefined ? `Puesto ${formatNum(i.puesto_espontaneo)} de ${formatNum(i.total_marcas ?? 0)}` : undefined, source: fuente, highlight: true })
     }
-    if (i.tasa_aparicion_espontanea !== undefined) kpis.push({ label: 'Aparición espontánea', value: pct(i.tasa_aparicion_espontanea), source: fuente })
-    if (i.pct_recomendacion_activa_espontanea !== undefined) kpis.push({ label: 'Recomendación activa', value: pct(i.pct_recomendacion_activa_espontanea), source: fuente })
+    if (!diag.data.sinApariciones && i.tasa_aparicion_espontanea !== undefined) kpis.push({ label: 'Aparición espontánea', value: pct(i.tasa_aparicion_espontanea), source: fuente })
+    if (!diag.data.sinApariciones && i.pct_recomendacion_activa_espontanea !== undefined) kpis.push({ label: 'Recomendación activa', value: pct(i.pct_recomendacion_activa_espontanea), source: fuente })
   }
   if (findings.data) kpis.push({ label: 'Hallazgos', value: formatNum(findings.data.length) })
   if (plan.data) {
     const f = ficha.data?.ficha
-    const rango = f?.presupuesto_min_eur != null && f.presupuesto_max_eur != null ? `Presupuesto del brief: ${formatEur(f.presupuesto_min_eur)} – ${formatEur(f.presupuesto_max_eur)}` : undefined
+    const rango = f?.presupuesto_min_eur != null && f.presupuesto_max_eur != null ? `${p.tipo === 'prospecto' ? 'Presupuesto orientativo (estimación)' : 'Presupuesto del brief'}: ${formatEur(f.presupuesto_min_eur)} – ${formatEur(f.presupuesto_max_eur)}` : undefined
     kpis.push({ label: 'Coste del plan', value: formatEur(plan.data.plan.coste_total_eur), note: rango })
   }
   if (sello.data) {

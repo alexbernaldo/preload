@@ -1,3 +1,4 @@
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { Button, Chart, Chip, CheckpointBar, EmptyState, ErrorState, PageHeader, Panel, PendingState } from '@/components'
@@ -68,6 +69,7 @@ export default function PlanPage() {
     })
   }
 
+  const soloLectura = useEsSoloLectura()
   const acciones = draft.acciones
   const presupuesto = server.presupuesto_max_eur ?? null
 
@@ -80,9 +82,11 @@ export default function PlanPage() {
         actions={
           <div className="flex items-center gap-3">
             {dirty && <Chip tone="warn">Cambios sin guardar</Chip>}
-            <Button className="rounded border border-[var(--brand-project)] px-3 py-1.5 text-sm disabled:opacity-50" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
-              {save.isPending ? 'Guardando…' : 'Guardar cambios'}
-            </Button>
+            {!soloLectura && (
+              <Button className="rounded border border-[var(--brand-project)] px-3 py-1.5 text-sm disabled:opacity-50" disabled={!dirty || save.isPending} onClick={() => save.mutate(draft)}>
+                {save.isPending ? 'Guardando…' : 'Guardar cambios'}
+              </Button>
+            )}
             {dirty && <Button className="rounded border border-[var(--brand-neutral)]/40 px-3 py-1.5 text-sm" onClick={() => setDraft(server.plan)}>Descartar cambios</Button>}
           </div>
         }
@@ -107,15 +111,18 @@ export default function PlanPage() {
           <table className="w-full text-sm">
             <thead><tr className="text-left"><th scope="col">KPI</th><th scope="col" className="text-right">Actual</th><th scope="col" className="text-right">Objetivo</th><th scope="col" className="text-right">Plazo</th><th scope="col" className="pl-3">Hallazgos</th></tr></thead>
             <tbody>
-              {draft.objetivos.map((o) => (
+              {draft.objetivos.map((o) => {
+                const d = /^score/i.test(o.kpi) ? 2 : 1 // el Score de Citación siempre con dos decimales
+                return (
                 <tr key={o.kpi} className="border-t border-[var(--brand-neutral)]/30 align-top">
                   <td className="py-1.5 pr-3">{o.kpi}</td>
-                  <td className="text-right tabular-nums">{formatNum(o.valor_actual, 1)}</td>
-                  <td className="text-right tabular-nums">{o.valor_objetivo_min === o.valor_objetivo_max ? formatNum(o.valor_objetivo_min, 1) : `${formatNum(o.valor_objetivo_min, 1)} – ${formatNum(o.valor_objetivo_max, 1)}`}</td>
+                  <td className="text-right tabular-nums">{formatNum(o.valor_actual, d)}</td>
+                  <td className="text-right tabular-nums">{o.valor_objetivo_min === o.valor_objetivo_max ? formatNum(o.valor_objetivo_min, d) : `${formatNum(o.valor_objetivo_min, d)} – ${formatNum(o.valor_objetivo_max, d)}`}</td>
                   <td className="text-right tabular-nums">{`${o.plazo_meses} meses`}</td>
                   <td className="pl-3">{o.hallazgos.length ? o.hallazgos.join(', ') : '—'}</td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         )}
@@ -128,14 +135,14 @@ export default function PlanPage() {
             : null}
           <p className="text-sm tabular-nums">
             {formatEur(server.plan.coste_total_eur)} en el plan
-            {presupuesto !== null && server.presupuesto_min_eur != null ? ` · horquilla del brief: ${formatEur(server.presupuesto_min_eur)} – ${formatEur(presupuesto)}` : ' · el brief no indica horquilla'}
+            {presupuesto !== null && server.presupuesto_min_eur != null ? ` · ${project.data?.tipo === 'prospecto' ? 'estimación orientativa' : 'horquilla del brief'}: ${formatEur(server.presupuesto_min_eur)} – ${formatEur(presupuesto)}` : (project.data?.tipo === 'prospecto' ? ' · sin estimación de presupuesto' : ' · el brief no indica horquilla')}
           </p>
           {dirty && <p className="text-xs text-[var(--brand-neutral)]">Los costes editados se recalculan al guardar.</p>}
         </div>
       </Panel>
 
       <Panel title="Acciones" source={<span className="text-xs text-[var(--brand-neutral)]">{`${formatNum(acciones.length)} acciones`}</span>}>
-        {acciones.length === 0 ? <EmptyState title="Sin acciones" description="El plan no tiene acciones." /> : <ActionsTable acciones={acciones} avisos={server.avisos} onEdit={edit} />}
+        {acciones.length === 0 ? <EmptyState title="Sin acciones" description="El plan no tiene acciones." /> : <><ActionsTable acciones={acciones} avisos={server.avisos} onEdit={edit} responsables={server.responsables} /><p className="table-hint">Desliza la tabla en horizontal para ver todas las columnas; pasa el cursor sobre un título para leerlo entero.</p></>}
       </Panel>
 
       {acciones.length > 0 && (

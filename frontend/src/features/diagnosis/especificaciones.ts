@@ -2,9 +2,10 @@ import type { EChartsOption } from 'echarts'
 import { formatNum } from '@/lib/format'
 import type { Ambito, Graficos } from './api'
 import {
-  consistenciaOption, dominiosOption, duelosOption, embudoOption, fmtPct, fmtPuntos, fuentesOption,
+  consistenciaOption, MUESTRA_PEQUENA, dominiosOption, duelosOption, embudoOption, fmtPct, fmtPuntos, fuentesOption,
   heatmapCiudad, heatmapFamilia, heatmapMotor, rankingOption, sinBusquedaOption,
 } from './charts'
+import type { ModelosMotor } from '@/lib/motor'
 import type { PaletaGrafico } from './colors'
 
 export type Fila = Record<string, unknown>
@@ -18,7 +19,7 @@ export interface Especificacion {
   altura?: (n: number) => number
   columnas: Col[]
   /** Si es `null`, el panel es una tabla sin gráfico. */
-  construir: ((filas: never[], p: PaletaGrafico) => EChartsOption) | null
+  construir: ((filas: never[], p: PaletaGrafico, modelos?: ModelosMotor) => EChartsOption) | null
   descripcion: (filas: never[]) => { nombre: string; valor: string }[]
 }
 
@@ -47,7 +48,7 @@ export const ESPECIFICACIONES: Especificacion[] = [
   },
   {
     tabla: 'T4', titulo: 'Marca por ciudad', altura: (n) => 120 + n * 14,
-    columnas: cols({ header: 'Marca', clave: 'marca' }, { header: 'Ciudad', clave: 'ciudad' }, { header: 'Aparición', clave: 'tasa_aparicion', formato: fmtPct }, { header: 'n', clave: 'n', formato: entero }),
+    columnas: cols({ header: 'Marca', clave: 'marca' }, { header: 'Ciudad', clave: 'ciudad' }, { header: 'Aparición', clave: 'tasa_aparicion', formato: fmtPct }, { header: 'n', clave: 'n', formato: (v) => (typeof v === 'number' ? (v < MUESTRA_PEQUENA ? `${formatNum(v)} · muestra pequeña` : formatNum(v)) : '—') }),
     construir: heatmapCiudad as never, descripcion: dif((f) => (f as { marca: string; ciudad: string; tasa_aparicion: number }[]).map((x) => ({ nombre: `${x.marca} en ${x.ciudad}`, valor: fmtPct(x.tasa_aparicion) }))),
   },
   {

@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom'
 import type { Estimate } from '@/api/types'
 import { formatEur, formatNum } from '@/lib/format'
 import { Button, Tooltip } from './primitives'
+import { useEsSoloLectura } from '@/lib/soloLectura'
 
 export type Scope = 'espontanea' | 'asistida'
 export type Origen = 'calculado' | 'ia' | 'automatico' | 'editado'
@@ -168,13 +169,14 @@ export function Skeleton({ height = 16, width = '100%' }: { height?: number; wid
 }
 
 export function CheckpointBar({ n, approved, onApprove, summary }: { n: number; approved: boolean; onApprove: () => void; summary: ReactNode }) {
+  const soloLectura = useEsSoloLectura()
   return (
     <div className="checkpoint" role="region" aria-label={`Punto de control ${n}`} data-approved={approved}>
       <div className="checkpoint-summary">
         <div className="checkpoint-n">{`Punto de control ${n}`}</div>
         <div>{summary}</div>
       </div>
-      {approved ? <Chip tone="good" dot>Aprobado</Chip> : <Button variant="primary" onClick={onApprove}>Aprobar</Button>}
+      {approved ? <Chip tone="good" dot>Aprobado</Chip> : soloLectura ? <Chip tone="neutral">Solo lectura</Chip> : <Button variant="primary" onClick={onApprove}>Aprobar</Button>}
     </div>
   )
 }

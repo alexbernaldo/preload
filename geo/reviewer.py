@@ -9,7 +9,8 @@ import pandas as pd
 from pydantic import BaseModel
 
 from geo.config import PROMPTS_DIR, SCORE_WEIGHTS, SOURCE_QUALITY_BY_TYPE
-from geo.llm import complete_json
+from geo.prompts_select import is_kit_study, load_prompt
+from geo.llm import complete_json, is_mock_provider
 from geo.loader import load_fuentes, load_marcas
 from geo.schemas import FichaMarca, Hallazgo, Incidencia, InformeRevision, Plan
 from geo.text import normalize
@@ -156,10 +157,14 @@ def _add_number_variants(allowed: set[float], val: float) -> None:
     """Añade al conjunto permitido un valor numérico, sus redondeos a 1 y 2 decimales (y entero si está a <=0.28) y conversión 0..1 <-> %."""
     if math.isnan(val) or math.isinf(val):
         return
+    from geo.text import redondear
+
     for candidate in (val, val * 100.0 if 0.0 <= abs(val) <= 1.0 else val):
         allowed.add(round(candidate, 4))
         allowed.add(round(candidate, 2))
         allowed.add(round(candidate, 1))
+        allowed.add(redondear(candidate, 2))  # «mitad hacia arriba»: 21,25 se acepta tanto como 21,2 (redondeo antiguo) y 21,3
+        allowed.add(redondear(candidate, 1))
         if abs(candidate - round(candidate, 0)) <= 0.28:
             allowed.add(round(candidate, 0))
     if abs(val) >= 1000 and abs(val) < 1e7:  # importes con coma de miles ("20,300 €") leídos como decimales
@@ -283,6 +288,9 @@ def verify_numbers(
         r"(?<![A-Za-z0-9_])(\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?)\s*(%|pp|€|puntos)?(?![A-Za-z0-9_])"
     )
 
+    from geo.text import quitar_negrita_en_cifras
+
+    texto = quitar_negrita_en_cifras(texto)  # los asteriscos de Markdown no forman parte de la cifra que se verifica
     incidencias: list[Incidencia] = []
     verificadas = 0
     no_trazables = 0
@@ -583,6 +591,52 @@ _GENERIC_CLINIC_STOPWORDS_NORM: set[str] = {
 }
 
 
+# Raíces que delatan un nombre de medio, dominio o directorio inventado; sin las propias del ámbito sanitario.
+_STEMS_NEUTRAS_NORM: tuple[str, ...] = tuple(
+    st for st in _DOMAIN_OR_MEDIA_STEMS_NORM
+    if st not in {"salud", "clinica", "oftalmo", "ocular", "vision", "laser", "lasik", "bienestar"}
+)
+
+
+from geo.sectors import es_sanitario  # noqa: E402,F401  (léxico sanitario solo con el perfil salud)
+
+
+def competidores_del_proyecto(ficha: FichaMarca | None, study_dir: Path | None) -> list[str]:
+    """Nombres y alias de los competidores del proyecto (marcas.csv y competidores declarados), sin la marca del cliente."""
+    propia = normalize(ficha.marca) if ficha and ficha.marca else ""
+    nombres: list[str] = []
+    marcas = []
+    if study_dir is not None:
+        try:
+            marcas = load_marcas(study_dir)
+        except Exception:
+            marcas = []
+    for m in marcas:
+        if propia and normalize(m.nombre) == propia:
+            continue
+        nombres += [m.nombre, *m.alias]
+    if ficha is not None:
+        nombres += list(ficha.competidores_declarados)
+    vistos: list[str] = []
+    for n in nombres:
+        nn = normalize(n)
+        if len(nn) >= 3 and nn != propia and nn not in vistos:
+            vistos.append(nn)
+    return vistos
+
+
+_SUFIJOS_VERBALES = (
+    "", "s", "es", "r", "rse", "rlo", "rla", "rlos", "rlas", "me", "te", "se", "nos", "mos", "n", "ndo", "ndose", "do", "da", "dos", "das",
+    "ble", "bles", "cion", "ciones", "tivo", "tiva", "tivos", "tivas", "ron", "ba", "ban", "ra", "ran", "re", "ren", "ria", "rian", "ras",
+    "rme", "rnos", "rte", "ran", "ras", "mos", "dor", "dora", "dores", "doras",
+)
+
+
+def _es_palabra_comun(tok: str, stems: Sequence[str]) -> bool:
+    """`compararse` = «compara» + «rse»: un tallo seguido de una terminación española corriente es una palabra normal, no un medio inventado."""
+    return any(tok.startswith(st) and tok[len(st):] in _SUFIJOS_VERBALES for st in stems)
+
+
 def verify_entities(
     texto: str,
     ficha: FichaMarca | None = None,
@@ -604,6 +658,8 @@ def verify_entities(
     full_texto = "\n".join(p for p in combined_parts if p)
     if not full_texto:
         return []
+    sanitario = es_sanitario(ficha)  # léxico oftalmológico, patrones de clínicas y perfiles de paciente solo en el perfil salud
+    stems = _DOMAIN_OR_MEDIA_STEMS_NORM if sanitario else _STEMS_NEUTRAS_NORM
 
     # Catálogo del estudio del proyecto; sin `study_dir` solo cuentan la ficha y los términos permitidos.
     marcas = load_marcas(study_dir) if study_dir is not None else []
@@ -649,7 +705,7 @@ def verify_entities(
             cn = normalize(comp)
             allowed_brands_norm.add(cn)
             allowed_brand_words_norm.update(cn.split())
-        for c in ficha.ciudades:
+        for c in (*ficha.ciudades, ficha.ciudad_principal, ficha.ciudad_crecimiento):
             if c:
                 allowed_cities_norm.add(normalize(c))
 
@@ -661,7 +717,7 @@ def verify_entities(
             seen_texts.add(label)
             incidencias.append(
                 Incidencia(
-                    tipo="cifra_no_trazable",
+                    tipo="entidad_no_catalogada",
                     texto=label,
                     sugerencia=sug,
                     bloqueante=True,
@@ -698,14 +754,16 @@ def verify_entities(
             or tok in allowed_brand_words_norm
         ):
             continue
-        if any(stem in tok for stem in _DOMAIN_OR_MEDIA_STEMS_NORM):
+        if _es_palabra_comun(tok, stems):
+            continue  # «compararse», «comparables», «guiar»: palabras corrientes, no el nombre de un medio
+        if any(stem in tok for stem in stems):
             _add_inc(
                 f"Medio, dominio o entidad sin extensión no catalogada: '{tok}'",
                 "Usar únicamente los dominios de fuentes_catalogo.csv filtrados por Tipo_de_fuente.",
             )
 
     # 2. Marcas / tokens de clínicas no catalogadas explícitas (p. ej. Mirasierra, Ocularia, OftalmoPlus, EuroLaser)
-    for bad_brand in _UNCATALOGED_BRAND_TOKENS_NORM:
+    for bad_brand in (_UNCATALOGED_BRAND_TOKENS_NORM if sanitario else ()):
         if bad_brand not in allowed_brands_norm and re.search(rf"\b{re.escape(bad_brand)}\b", texto_norm):
             _add_inc(
                 f"Marca no catalogada: '{bad_brand}'",
@@ -718,7 +776,7 @@ def verify_entities(
         r"(?:Oftalmol[oó]gic[oa]s?\s+|Oft[aá]lmic[oa]s?\s+|Ocular(?:es)?\s+|del\s+Ojo\s+|de\s+Oftalmolog[ií]a\s+)?"
         r"[A-ZÁÉÍÓÚÑ][A-Za-záéíóúñÁÉÍÓÚÑ]+(?:\s+[A-ZÁÉÍÓÚÑ][A-Za-záéíóúñÁÉÍÓÚÑ]+)*)"
     )
-    for m in clinic_pat.finditer(full_texto):
+    for m in (clinic_pat.finditer(full_texto) if sanitario else ()):
         phrase = m.group(1).strip()
         p_norm = normalize(phrase)
         if p_norm in _GENERIC_CLINIC_STOPWORDS_NORM:
@@ -752,7 +810,7 @@ def verify_entities(
             )
 
     # 6. Perfiles de paciente fuera de banco_prompts.csv / FichaMarca
-    for prof_norm in _UNCATALOGED_PROFILES_NORM:
+    for prof_norm in (_UNCATALOGED_PROFILES_NORM if sanitario else ()):
         if re.search(rf"\b{re.escape(prof_norm)}\b", texto_norm):
             _add_inc(
                 f"Perfil de paciente no catalogado: '{prof_norm}'",
@@ -762,10 +820,18 @@ def verify_entities(
     return incidencias
 
 
+_LEXICO_PROMESA = re.compile(
+    r"garantiz|garant[ií]a|asegurad[oa]s?|resultados?\s+seguros?|\b100\s*%|sin\s+riesgos?|infalible|\bel\s+mejor\b|\bla\s+mejor\b|"
+    r"n[uú]mero\s+(?:1|uno)|l[ií]der\s+indiscutible|[eé]xito\s+(?:total|seguro|asegurado)|sin\s+duda\s+alguna",
+    flags=re.IGNORECASE,
+)
+
+
 def _check_regex_compliance(
     texto: str,
     plan: Plan | None = None,
     ficha: FichaMarca | None = None,
+    competidores: Sequence[str] | None = None,
 ) -> list[Incidencia]:
     """Capa 1 determinista: regex de promesas sanitarias, comparativas denigratorias y completitud del plan."""
     incidencias: list[Incidencia] = []
@@ -788,9 +854,22 @@ def _check_regex_compliance(
                     )
                 )
 
+        # 1b. Un «líder» con 0,0 % de aparición no existe: si nadie aparece, no hay líder
+        for m in re.finditer(r"l[ií]der(?:\s+(?:real|del\s+mercado))*\s+[A-ZÁÉÍÓÚÑ][^.\n:]{0,80}?(?<![0-9,.])0(?:[,.]0+)?\s*%", texto):
+            incidencias.append(
+                Incidencia(
+                    tipo="cifra_no_trazable",  # una afirmación («líder») sin respaldo en los datos
+                    texto=texto[max(0, m.start() - 20): m.end() + 20].strip(),
+                    sugerencia="Si ninguna marca aparece en las respuestas no hay líder: dilo así en lugar de nombrar a una marca con 0,0 % de aparición.",
+                    bloqueante=True,
+                )
+            )
+
         # 2. Comparativas denigratorias hacia competidores en el texto
-        comp_union = "|".join(re.escape(normalize(c)) for c in _COMPETITOR_NAMES)
-        denig_patterns = [
+        # Sin `competidores` (caso del kit o sin proyecto) rige la lista histórica; con ellos, los del proyecto.
+        nombres_comp = list(_COMPETITOR_NAMES) if competidores is None else list(competidores)
+        comp_union = "|".join(re.escape(normalize(c)) for c in nombres_comp)
+        denig_patterns = [] if not comp_union else [
             re.compile(
                 rf"\b(?:mejor\s+que|peor\s+que|superior\s+a|a\s+diferencia\s+de|frente\s+a\s+las?\s+deficiencias\s+de)\s+(?:la\s+|el\s+)?({comp_union})\b",
                 flags=re.IGNORECASE,
@@ -816,8 +895,8 @@ def _check_regex_compliance(
 
     # 3. Revisión del Plan (acciones sin hallazgo, campos vacíos, presupuesto y mención de competidores en acciones de contenido)
     if plan is not None:
-        max_b = (ficha.presupuesto_max_eur if ficha and ficha.presupuesto_max_eur else 27000.0)
-        if plan.coste_total_eur > max_b:
+        max_b = ficha.presupuesto_max_eur if ficha and ficha.presupuesto_max_eur else (27000.0 if competidores is None else None)
+        if max_b is not None and plan.coste_total_eur > max_b:
             incidencias.append(
                 Incidencia(
                     tipo="presupuesto",
@@ -855,7 +934,7 @@ def _check_regex_compliance(
             if acc.palanca == "contenido":
                 acc_text_norm = normalize(f"{acc.titulo} {acc.descripcion}")
                 marca_norm = normalize(ficha.marca) if ficha and ficha.marca else ""
-                for comp in _COMPETITOR_NAMES:
+                for comp in (_COMPETITOR_NAMES if competidores is None else competidores):
                     c_norm = normalize(comp)
                     if marca_norm and (c_norm in marca_norm or marca_norm in c_norm):
                         continue
@@ -896,11 +975,12 @@ def compliance(
     inc_entities = verify_entities(texto, ficha=ficha, plan=plan, study_dir=study_dir)
     incidencias.extend(inc_entities)
 
-    inc_regex = _check_regex_compliance(texto, plan=plan, ficha=ficha)
+    competidores = None if is_kit_study(study_dir) else competidores_del_proyecto(ficha, study_dir)
+    inc_regex = _check_regex_compliance(texto, plan=plan, ficha=ficha, competidores=competidores)
     incidencias.extend(inc_regex)
 
     # Capa 2: LLM compliance_v1.md
-    system_prompt = (PROMPTS_DIR / "compliance_v1.md").read_text(encoding="utf-8")
+    compliance_version, system_prompt = load_prompt("compliance", kit=is_kit_study(study_dir), ficha=ficha)
     payload = {
         "texto": texto,
         "restricciones_normativas": ficha.restricciones_normativas if ficha else [],
@@ -918,17 +998,22 @@ def compliance(
             schema=_ComplianceLLMOutput,
             model=model,
             temperature=0.0,
-            prompt_version="compliance_v1",
+            prompt_version=compliance_version,
             mock_builder=lambda: _ComplianceLLMOutput(incidencias=[]),
             provider=provider,
             use_cache=use_cache,
         )
         existing_texts = {inc.texto for inc in incidencias}
         for inc in llm_out.incidencias:
+            # Una «promesa de resultado» solo cuenta si el fragmento promete algo (garantías, 100 %, sin riesgo, «el mejor»…):
+            # los verbos de planificación («asegurar que los bots rastreen», «cerrar la brecha») no son promesas.
+            if inc.tipo == "promesa_resultado" and not _LEXICO_PROMESA.search(inc.texto):
+                continue
             if inc.texto not in existing_texts:
                 incidencias.append(inc)
     except Exception:
-        pass
+        if not is_mock_provider(provider):
+            raise  # la guardia normativa por LLM no se omite en silencio con un proveedor real
 
     bloqueantes = any(inc.bloqueante for inc in incidencias)
     return InformeRevision(

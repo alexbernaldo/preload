@@ -94,10 +94,13 @@ def read_prospect(store: ProjectStore, pid: str) -> dict[str, Any] | None:
 
 
 def ficha_from_prospect(p: dict[str, Any]) -> FichaMarca:
+    from geo.intake import separar_sector
+
     dom = (p.get("dominio") or "").strip()
     ciudad = (p.get("ciudad") or "").strip()
+    sector, subsector = separar_sector(p["sector"])  # «Educación · academias de idiomas» -> sector y subsector
     return FichaMarca(
-        marca=p["marca"].strip(), web=f"https://{dom}" if dom else None, sector=p["sector"].strip(),
+        marca=p["marca"].strip(), web=f"https://{dom}" if dom else None, sector=sector, subsector=subsector,
         ciudades=[ciudad] if ciudad else [], ciudad_principal=ciudad or None,
         competidores_declarados=[c.strip() for c in p.get("competidores", []) if c.strip()],
         objetivo_principal=f"Incrementar la recomendación activa y el posicionamiento espontáneo de {p['marca'].strip()} en asistentes de IA.",
@@ -242,14 +245,25 @@ def study_ready(store: ProjectStore, pid: str) -> bool:
     return all(sf.study_file(study, k).exists() for k in sf.REQUIRED)
 
 
+def live_ready(store: ProjectStore, pid: str) -> bool:
+    """Estudio en vivo configurado: marcas, banco de prompts y configuración guardados (las ejecuciones aún no existen)."""
+    study = store.study_dir(pid)
+    return (store.require(pid).get("origen_datos") == "vivo" and (study / "config.json").exists()
+            and all(sf.study_file(study, k).exists() for k in ("marcas", "banco_prompts")))
+
+
+def data_ready(store: ProjectStore, pid: str) -> bool:
+    """Datos suficientes para lanzar: estudio ya cargado (CSV) o estudio en vivo configurado."""
+    return study_ready(store, pid) or live_ready(store, pid)
+
+
 def refresh_readiness(store: ProjectStore, pid: str) -> None:
     """Pasa de `borrador` a `listo_para_lanzar` (y al revés) según las entradas disponibles."""
     p = store.require(pid)
     if p["estado"] not in ("borrador", "listo_para_lanzar"):
         return
     entrada = read_prospect(store, pid) is not None if p["tipo"] == "prospecto" else read_brief(store, pid) is not None
-    datos = study_ready(store, pid) or (p.get("origen_datos") == "vivo" and (store.study_dir(pid) / "config.json").exists()
-                                           and study_ready(store, pid))
+    datos = data_ready(store, pid)
     nuevo = "listo_para_lanzar" if entrada and datos else "borrador"
     if nuevo != p["estado"]:
         store.update(pid, estado=nuevo)

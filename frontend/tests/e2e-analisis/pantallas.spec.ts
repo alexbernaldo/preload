@@ -27,7 +27,7 @@ for (const pantalla of PANTALLAS) {
         await page.goto(pantalla.ruta)
         await page.waitForLoadState('networkidle')
         await page.waitForTimeout(400)
-        await page.screenshot({ path: `design-shots/E/${pantalla.nombre}-${tema}-${ancho}.png`, fullPage: true })
+        await page.screenshot({ animations: 'disabled', path: `design-shots/E/${pantalla.nombre}-${tema}-${ancho}.png`, fullPage: true })
         expect(errores, errores.join('\n')).toEqual([])
         const prohibidas = peticiones.filter((r) => /openrouter\.ai|:8765/.test(r) || (r.startsWith('POST') && r.includes('/api/')))
         expect(prohibidas, prohibidas.join('\n')).toEqual([])

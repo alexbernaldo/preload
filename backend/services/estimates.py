@@ -6,15 +6,15 @@ from pathlib import Path
 from typing import Any
 
 from geo import settings as gs
+from geo import openrouter as orc
 from geo.llm import estimate_cost_for_model
+from geo.study.runner import consulta_estimada
 
 from backend.services import engine, inputs, study_files as sf
 from backend.services.pipeline import ANALYSIS_STEPS, MOTORES, STEP_NAMES
 from backend.services.store import ProjectStore
 
 WEB_SEARCH_USD = 0.008          # coste orientativo de búsqueda web por consulta del estudio en vivo
-STUDY_TOKENS_IN = 300
-STUDY_TOKENS_OUT = 1100
 SECONDS_PER_STUDY_CALL = 9.0
 
 
@@ -103,13 +103,37 @@ def study_estimate(store: ProjectStore, pid: str) -> dict[str, Any]:
         return _empty(tope)
     model_key = {"ChatGPT": "ENGINE_MODEL_CHATGPT", "Gemini": "ENGINE_MODEL_GEMINI", "Perplexity": "ENGINE_MODEL_PERPLEXITY", "Claude": "ENGINE_MODEL_CLAUDE"}
     eur = 0.0
+    tokens_in = tokens_out = 0
+    usd_eur = gs.get_float("USD_EUR")
+    n = len(instances) * reps
     for m in motores:
-        per_call = estimate_cost_for_model(gs.get(model_key[m]), STUDY_TOKENS_IN, STUDY_TOKENS_OUT) + WEB_SEARCH_USD * gs.get_float("USD_EUR")
-        eur += per_call * len(instances) * reps
-    pasos = [{"id": "queries", "nombre": STEP_NAMES["queries"], "llamadas": llamadas, "tokens_in": llamadas * STUDY_TOKENS_IN,
-              "tokens_out": llamadas * STUDY_TOKENS_OUT, "eur": round(eur, 4)}]
+        tin, tout, busqueda = consulta_estimada(m)  # tokens y búsqueda según la configuración de cada motor (Ajustes)
+        eur += (estimate_cost_for_model(gs.get(model_key[m]), tin, tout) + busqueda * usd_eur) * n
+        tokens_in += tin * n
+        tokens_out += tout * n
+    pasos = [{"id": "queries", "nombre": STEP_NAMES["queries"], "llamadas": llamadas, "tokens_in": tokens_in,
+              "tokens_out": tokens_out, "eur": round(eur, 4)}]
     conc = max(1, gs.get_int("LLM_CONCURRENCY"))
     return _finish(pasos, llamadas / conc * SECONDS_PER_STUDY_CALL / 60.0)
+
+
+def projected_analysis_estimate(n_queries: int) -> dict[str, Any]:
+    """Análisis previsto cuando aún no hay ejecuciones (estudio en vivo): el juez evalúa, como máximo, una vez cada consulta."""
+    tope = gs.get_float("MAX_BUDGET_EUR")
+    juez, redactor = gs.get("LLM_MODEL"), gs.get("LLM_MODEL_WRITER")
+    conc = max(1, gs.get_int("LLM_CONCURRENCY"))
+    eur = lambda model, tin, tout: round(estimate_cost_for_model(model, tin, tout), 6)  # noqa: E731
+    pasos = [
+        {"id": "intake", "nombre": STEP_NAMES["intake"], "llamadas": 1, "tokens_in": 3000, "tokens_out": 1000, "eur": eur(juez, 3000, 1000)},
+        {"id": "judge", "nombre": STEP_NAMES["judge"], "llamadas": n_queries, "tokens_in": n_queries * 850, "tokens_out": n_queries * 180,
+         "eur": eur(juez, n_queries * 850, n_queries * 180)},
+        {"id": "plan", "nombre": STEP_NAMES["plan"], "llamadas": 1, "tokens_in": 9000, "tokens_out": 4500, "eur": eur(redactor, 9000, 4500)},
+        {"id": "write", "nombre": STEP_NAMES["write"], "llamadas": 2, "tokens_in": 8000, "tokens_out": 3000, "eur": eur(redactor, 8000, 3000)},
+        {"id": "review", "nombre": STEP_NAMES["review"], "llamadas": 2, "tokens_in": 8000, "tokens_out": 100, "eur": eur(juez, 8000, 100)},
+    ]
+    out = _finish(pasos, n_queries / conc * 3 / 60.0 + 1.0)
+    out["tope_eur"] = tope
+    return out
 
 
 def total_estimate(store: ProjectStore, pid: str, *, live: bool) -> dict[str, Any]:
@@ -118,4 +142,14 @@ def total_estimate(store: ProjectStore, pid: str, *, live: bool) -> dict[str, An
     if not live:
         return a
     s = study_estimate(store, pid)
+    if not a["pasos"]:  # sin ejecuciones todavía: el análisis se proyecta desde el número de consultas
+        n = int(s["pasos"][0]["llamadas"]) if s["pasos"] else 0
+        a = projected_analysis_estimate(n)
     return _finish(s["pasos"] + a["pasos"], s["minutos"] + a["minutos"])
+
+
+def project_total_estimate(store: ProjectStore, pid: str) -> dict[str, Any]:
+    """Estimación del lanzamiento completo del proyecto (la misma que valida `POST /run`)."""
+    p = store.require(pid)
+    live = p.get("origen_datos") == "vivo" and not inputs.is_reference(store, pid)
+    return total_estimate(store, pid, live=live)

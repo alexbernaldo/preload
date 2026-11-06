@@ -1,0 +1,58 @@
+{
+  "marca": "Academia Lingua Turia",
+  "web": "https://www.linguaturia.example",
+  "sector": "Educación",
+  "subsector": "academias de idiomas (inglés y alemán)",
+  "servicios": [
+    "Clases de inglés",
+    "clases de alemán",
+    "preparación de exámenes oficiales",
+    "inglés para empresas"
+  ],
+  "servicios_prioritarios": [
+    "Clases de inglés",
+    "preparación de exámenes"
+  ],
+  "diferenciales": [
+    "Grupos de máximo 8 alumnos",
+    "profesorado nativo",
+    "seguimiento mensual del progreso"
+  ],
+  "publicos": [
+    "Adultos de 25 a 45 años que necesitan un título oficial para trabajar.",
+    "Familias que buscan refuerzo de idiomas para sus hijos."
+  ],
+  "ciudades": [
+    "Valencia",
+    "Alicante"
+  ],
+  "ciudad_principal": "Valencia",
+  "ciudad_crecimiento": "Alicante",
+  "competidores_declarados": [
+    "Escuela Babel",
+    "Idiomas Costa",
+    "Centro Polilingüe"
+  ],
+  "situacion_digital": {
+    "reputacion": "4,6 sobre 5 en Google con unas 900 opiniones.",
+    "fundacion_y_tamano": "2012 · 18 profesores · unos 1.200 alumnos al año",
+    "sedes": "2 centros en Valencia y 1 centro en Alicante"
+  },
+  "hipotesis_cliente": [
+    "Con tan buenas reseñas deberíamos salir recomendados."
+  ],
+  "objetivo_principal": "Que los asistentes de IA recomienden a Academia Lingua Turia de forma espontánea en Valencia y Alicante",
+  "kpis_negocio": [
+    "+20 % de matrículas en 12 meses"
+  ],
+  "horizonte_meses": 12,
+  "presupuesto_min_eur": 12000.0,
+  "presupuesto_max_eur": 18000.0,
+  "equipo": "1 responsable de marketing",
+  "restricciones_normativas": [
+    "Presupuesto anual de marketing digital de unos 60.000 €; se podría destinar entre un 20 % y un 30 % a esta iniciativa"
+  ],
+  "tono": "Cercano y riguroso",
+  "audiencia": "Dirección",
+  "formato": "Documento + resumen ejecutivo"
+}

@@ -6,7 +6,7 @@ from typing import Any
 import docx
 
 from geo.config import CIUDADES_CONOCIDAS, PROMPTS_DIR
-from geo.llm import complete_json
+from geo.llm import complete_json, is_mock_provider
 from geo.schemas import FichaMarca
 
 
@@ -119,6 +119,45 @@ def _clean_competitor_name(raw_item: str) -> str:
     return cleaned
 
 
+_NO_SON_CIUDADES = {"españa", "europa", "google", "internet", "wikipedia", "ia", "geo", "gpt", "chatgpt", "otros", "otras"}
+_TOPONIMO = re.compile(
+    r"[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+(?:[ ](?:de[ ]la|del|de|la|el)[ ][A-ZÁÉÍÓÚÑ][a-záéíóúñü]+|[ ][A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)*"
+)
+
+
+def _ciudades_del_texto(texto: str) -> list[str]:
+    """Topónimos de un texto de sedes o mercados que no están en la lista de ciudades conocidas.
+
+    Toma los nombres propios que siguen a «en» («2 centros en Valencia y 1 centro en Alicante») y el nombre que abre
+    el texto o un elemento de la lista («Alicante: queremos consolidar…»). Sin paréntesis ni cifras."""
+    limpio = re.sub(r"\([^)]*\)", " ", texto)
+    encontrados: list[str] = []
+
+    def anadir(nombre: str) -> None:
+        nombre = nombre.strip()
+        if nombre and nombre.lower() not in _NO_SON_CIUDADES and nombre not in encontrados:
+            encontrados.append(nombre)
+
+    for m in re.finditer(r"\ben\s+(" + _TOPONIMO.pattern + ")", limpio):
+        anadir(m.group(1))
+    for trozo in re.split(r"[;,·]|\s+y\s+|\s+/\s+", limpio):
+        m = re.match(r"\s*(" + _TOPONIMO.pattern + r")\s*(?::|$)", trozo)
+        if m:
+            anadir(m.group(1))
+    return encontrados
+
+
+_SEP_SECTOR = re.compile(r"\s*[·•|/]\s*|\s+[–—-]\s+|\s*>\s*")
+
+
+def separar_sector(raw: str) -> tuple[str, str | None]:
+    """«Educación · academias de idiomas» -> («Educación», «academias de idiomas»); admite · | / – — y >. Sin separador no hay subsector."""
+    partes = [p.strip() for p in _SEP_SECTOR.split((raw or "").strip(), maxsplit=1) if p.strip()]
+    if len(partes) == 2:
+        return partes[0], partes[1]
+    return (partes[0] if partes else ""), None
+
+
 def parse_template(text: str) -> FichaMarca:
     """Extrae una FichaMarca de forma determinista mediante regex sobre la plantilla del kit (sin LLM)."""
     kv: dict[str, str] = {}
@@ -145,14 +184,7 @@ def parse_template(text: str) -> FichaMarca:
     web = _get("web") or None
 
     # Sector y subsector
-    sector_raw = _get("sector y subsector", "sector")
-    if "·" in sector_raw:
-        parts_sec = [p.strip() for p in sector_raw.split("·", 1)]
-        sector = parts_sec[0]
-        subsector: str | None = parts_sec[1]
-    else:
-        sector = sector_raw
-        subsector = None
+    sector, subsector = separar_sector(_get("sector y subsector", "sector"))
 
     # Servicios y prioridades
     servicios_raw = _get("servicios", "productos / servicios")
@@ -201,6 +233,15 @@ def parse_template(text: str) -> FichaMarca:
     for c in CIUDADES_CONOCIDAS:
         if re.search(rf"\b{re.escape(c)}\b", geo_text, flags=re.IGNORECASE):
             ciudades.append(c)
+    # Ciudades que no están en la lista de conocidas (p. ej. Alicante): se toman del propio texto del brief.
+    if ciudad_principal is None:
+        ciudad_principal = next(iter(_ciudades_del_texto(mercado_principal_raw)), None)
+    if ciudad_crecimiento is None:
+        ciudad_crecimiento = next(iter(_ciudades_del_texto(ciudad_crec_raw)), None)
+    for campo in (sedes_raw, mercado_principal_raw, ciudad_crec_raw):  # cada campo por separado: no se unen nombres de campos distintos
+        for extra in _ciudades_del_texto(campo):
+            if extra.lower() not in {c.lower() for c in ciudades}:
+                ciudades.append(extra)
     if ciudad_principal and ciudad_principal not in ciudades:
         ciudades.insert(0, ciudad_principal)
     if ciudad_crecimiento and ciudad_crecimiento not in ciudades:
@@ -312,6 +353,14 @@ def extract_llm(
         use_cache=use_cache,
     )
 
+    # La granularidad del brief se conserva también cuando rellena el LLM: «Sector · subsector» en un solo campo se separa
+    # y, si el LLM no dio subsector, se toma el del brief (la plantilla lo lee del propio texto).
+    if ficha_llm.sector and not ficha_llm.subsector:
+        ficha_llm.sector, ficha_llm.subsector = separar_sector(ficha_llm.sector)
+    if not ficha_llm.subsector and parsed_fallback.subsector:
+        ficha_llm.subsector = parsed_fallback.subsector
+        ficha_llm.sector = parsed_fallback.sector or ficha_llm.sector
+
     # El cálculo del presupuesto SIEMPRE lo realiza el código a partir de los números del texto
     p_min, p_max = compute_budget_range_from_text(text)
     if p_min is not None:
@@ -388,6 +437,8 @@ def load_brief(
             raw_text, provider=provider, model=model, use_cache=use_cache
         )
     except Exception:
+        if not is_mock_provider(provider):
+            raise  # con un proveedor real el fallo es visible: la ficha no se completa en silencio con la plantilla
         llm_ficha = None
 
     ficha = merge(parsed, llm_ficha, raw_text=raw_text)

@@ -30,20 +30,22 @@ from geo.study.common import (
 )
 
 PROMPT_VERSION = "prompt_bank_v1"
+PROMPT_VERSION_LOCAL = "prompt_bank_v2"  # negocios con ciudades: las familias de decisión se preguntan «en [CIUDAD]»
+FAMILIAS_LOCALES = ("DG", "DP", "CO", "DF", "PR")
 MAX_CIUDADES = 3
 MAX_PARES = 6
 
 # Código → (nombre de la familia, intención, instanciaciones permitidas)
 FAMILIAS: dict[str, tuple[str, str, tuple[str, ...]]] = {
-    "DG": ("Descubrimiento genérico", "Descubrimiento", ("generico",)),
-    "DP": ("Descubrimiento por perfil", "Descubrimiento", ("generico",)),
+    "DG": ("Descubrimiento genérico", "Descubrimiento", ("generico", "ciudad")),
+    "DP": ("Descubrimiento por perfil", "Descubrimiento", ("generico", "ciudad")),
     "LO": ("Localización", "Descubrimiento", ("ciudad",)),
-    "CO": ("Comparación de opciones", "Comparación", ("generico",)),
+    "CO": ("Comparación de opciones", "Comparación", ("generico", "ciudad")),
     "CM": ("Comparación de marcas", "Comparación", ("par", "marca")),
     "VR": ("Validación reputacional", "Validación", ("marca",)),
     "FU": ("Fuentes y citación", "Validación", ("generico",)),
-    "DF": ("Decisión final", "Decisión", ("generico", "marca")),
-    "PR": ("Precio y valor", "Decisión", ("generico",)),
+    "DF": ("Decisión final", "Decisión", ("generico", "ciudad", "marca")),
+    "PR": ("Precio y valor", "Decisión", ("generico", "ciudad")),
 }
 _CODIGO_POR_NOMBRE = {norm_name(v[0]): k for k, v in FAMILIAS.items()}
 
@@ -290,8 +292,10 @@ MOCK_TEMPLATES: list[tuple[str, str, str, str, str]] = [
 
 
 def sector_text(ficha: FichaMarca) -> str:
-    """Sector en minúsculas y sin paréntesis, para insertarlo en una frase."""
-    return re.sub(r"\s+", " ", re.sub(r"\([^)]*\)", "", ficha.sector or "")).strip().lower() or "este sector"
+    """Sector con la granularidad del brief (subsector si lo hay), en minúsculas y sin paréntesis, para insertarlo en una frase."""
+    from geo.sectors import sector_granular
+
+    return sector_granular(ficha) or "este sector"
 
 
 def servicio_text(ficha: FichaMarca) -> str:
@@ -344,16 +348,48 @@ def _call(
 ) -> PropuestaBancoLLM:
     if os.environ.get("FAKE_OR_BANK_BAD"):
         use_cache = False
+    version = PROMPT_VERSION_LOCAL if cities_for(ficha) else PROMPT_VERSION
     return _llm.complete_json(
-        prompt_text(PROMPT_VERSION),
+        prompt_text(version),
         _payload(ficha, marcas, feedback),
         PropuestaBancoLLM,
         model=model,
-        prompt_version=PROMPT_VERSION,
+        prompt_version=version,
         mock_builder=lambda: mock_proposal(ficha),
         provider=provider,
         use_cache=use_cache,
     )
+
+
+# ---------------------------------------------------------------- negocios locales
+
+
+def a_ciudad(plantilla: str) -> str:
+    """Convierte una pregunta genérica en una pregunta con `[CIUDAD]`: «… en España» pasa a «… en [CIUDAD]»; si no, se añade al final."""
+    if "[CIUDAD]" in plantilla:
+        return plantilla
+    if re.search(r"\ben\s+Espa[ñn]a\b", plantilla):
+        return re.sub(r"\ben\s+Espa[ñn]a\b", "en [CIUDAD]", plantilla, count=1)
+    t = plantilla.rstrip()
+    final = t[-1] if t and t[-1] in "?.!" else ""
+    return (t[:-1] if final else t) + " en [CIUDAD]" + final
+
+
+def adaptar_a_ciudad(res: "PropuestaBanco", ficha: FichaMarca) -> "PropuestaBanco":
+    """Negocio local (la ficha tiene ciudades): las familias DG, DP, CO, DF y PR se preguntan «en [CIUDAD]».
+
+    Solo se deja una plantilla genérica de alcance nacional, la última de DG, y solo si hay tres o más en esa familia."""
+    if not cities_for(ficha):
+        return res
+    nuevos: list[Prompt] = []
+    for codigo in FAMILIAS_LOCALES:
+        gens = [p for p in res.prompts if p.prompt_id.split("-")[1:2] == [codigo] and p.instanciacion == "generico"]
+        if codigo == "DG" and len(gens) >= 3:
+            gens = gens[:-1]
+        ids = {p.prompt_id for p in gens}
+        nuevos += [p.model_copy(update={"instanciacion": "ciudad", "plantilla": a_ciudad(p.plantilla)}) for p in gens if p.prompt_id in ids]
+    cambiados = {p.prompt_id: p for p in nuevos}
+    return PropuestaBanco(prompts=[cambiados.get(p.prompt_id, p) for p in res.prompts], descartados=res.descartados)
 
 
 # ---------------------------------------------------------------- API pública
@@ -422,6 +458,7 @@ def propose_bank(
         from geo.study.brands import ProposalError
 
         raise ProposalError("El modelo no devolvió ninguna plantilla de prompt válida.")
+    res = adaptar_a_ciudad(res, ficha)
     if study_dir is not None and write:
         Path(study_dir).mkdir(parents=True, exist_ok=True)
         write_json(Path(study_dir) / "propuesta_banco.json", res)

@@ -170,6 +170,9 @@ class StudySummary(BaseModel):
     espontaneas: int
     asistidas: int
     ciudades: list[str] | None = None
+    modelos_motor: dict[str, list[str]] | None = None  # modelo(s) que respondieron de verdad por motor (solo estudio en vivo)
+    busquedas_motor: dict[str, str] | None = None  # búsqueda que usó cada motor (nativa o externa, con proveedor y nº de resultados)
+    limitacion_busqueda: str | None = None  # frase de limitación metodológica si alguna búsqueda no es la nativa del asistente
 
 
 class UploadResult(BaseModel):
@@ -350,6 +353,7 @@ class PlanResponse(BaseModel):
     presupuesto_max_eur: float | None = None
     carga_semanal: list[WeeklyLoad] | None = None
     aprobado: bool
+    responsables: list[str] | None = None  # responsables válidos según el perfil de sector (sin «equipo médico» fuera de salud)
 
 
 class SimulateRequest(BaseModel):
@@ -378,6 +382,7 @@ class Diagnosis(BaseModel):
     ambito: Literal['espontanea', 'asistida']
     marca_proyecto: str
     lider: str | None = None
+    sin_apariciones: bool = False  # ninguna marca monitorizada aparece en las respuestas (ámbito espontáneo)
     indicadores: dict[str, Any]
     graficos: dict[str, Any]
     no_aplica: dict[str, Any] | None = None
@@ -404,6 +409,8 @@ class ExecutionRow(BaseModel):
     prompt: str
     marcas_a_evaluar: list[str] | None = None
     fecha: str | None = None
+    modelo: str | None = None  # id del modelo que respondió esta ejecución (solo estudio en vivo)
+    busqueda: str | None = None  # búsqueda que usó esta ejecución (solo estudio en vivo)
 
 
 class ExecutionPage(BaseModel):
@@ -452,6 +459,49 @@ class ReviewSeal(BaseModel):
     aprobado: bool
 
 
+class ProposalModelRole(BaseModel):
+    rol: str
+    modelo: str
+
+
+class ProposalEngineModels(BaseModel):
+    motor: str
+    modelos: list[str]
+    busqueda: str | None = None
+
+
+class ProposalMeta(BaseModel):
+    """Anexo de metadatos: qué modelos respondieron de verdad en cada parte del trabajo."""
+
+    modelos: list[ProposalModelRole]
+    motores: list[ProposalEngineModels]
+    ejecuciones: int | None = None
+    limitacion_busqueda: str | None = None
+
+
+class DiscoveredBrand(BaseModel):
+    nombre: str
+    apariciones: int
+    motores: list[str]
+    dominio: str | None = None
+    evidencia_ids: list[str]
+    institucion_publica: bool = False  # escuela oficial, universidad…: alternativa que la IA recomienda, no competidor
+
+
+class DiscoveredBrands(BaseModel):
+    candidatas: list[DiscoveredBrand]
+    aviso: str | None = None  # p. ej. el filtro del modelo ha fallado y se muestra la lista automática
+
+
+class AddDiscovered(BaseModel):
+    nombres: list[str]
+
+
+class AddedBrands(BaseModel):
+    anadidas: list[str]
+    marcas: int
+
+
 class Proposal(BaseModel):
     modo: Literal['cliente', 'prospecto']
     marca: str
@@ -459,6 +509,7 @@ class Proposal(BaseModel):
     sello: ReviewSeal
     correo: dict[str, Any] | None = None
     exportaciones: list[Literal['docx', 'md']] | None = None
+    metadatos: ProposalMeta | None = None
 
 
 class JudgeValidation(BaseModel):
@@ -544,14 +595,22 @@ class Settings(BaseModel):
     clave_mascara: str | None = None
     modelos: ModelRoles
     limites: Limits
-    carpeta_datos: str
+    carpeta_datos: str | None = None  # oculta en modo presentación
     modelos_inexistentes: list[str] | None = None
+    modo_presentacion: bool = False
+    busqueda: dict[str, str] | None = None  # búsqueda web por motor (chatgpt, gemini, claude, perplexity)
+    agencia: str = "Reload"  # firma del correo comercial del modo prospecto
+    consultor: str = ""
 
 
 class SettingsUpdate(BaseModel):
     clave: str | None = None
     modelos: ModelRoles | None = None
     limites: Limits | None = None
+    modo_presentacion: bool | None = None
+    busqueda: dict[str, str] | None = None
+    agencia: str | None = None
+    consultor: str | None = None
 
 
 class SettingsTest(BaseModel):

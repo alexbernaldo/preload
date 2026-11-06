@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Button, Chip, ErrorState, Panel, Slider } from '@/components'
-import { formatNum, formatPct } from '@/lib/format'
+import { formatNum, formatPct, formatScore } from '@/lib/format'
 import type { SimulateResult } from './api'
 import { buildCambios, type Baseline } from './baseline'
 
@@ -92,8 +92,8 @@ export function Simulator({ baseline, result, pending, error, onSimulate, onUse 
             {result ? (
               <>
                 <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div><dt className="text-[var(--brand-neutral)]">Score actual</dt><dd className="text-xl tabular-nums">{formatNum(result.score_actual, 1)}</dd></div>
-                  <div><dt className="text-[var(--brand-neutral)]">Score simulado</dt><dd className="text-xl tabular-nums">{formatNum(result.score_simulado, 1)}</dd></div>
+                  <div><dt className="text-[var(--brand-neutral)]">Score actual</dt><dd className="text-xl tabular-nums">{formatScore(result.score_actual)}</dd></div>
+                  <div><dt className="text-[var(--brand-neutral)]">Score simulado</dt><dd className="text-xl tabular-nums">{formatScore(result.score_simulado)}</dd></div>
                   <div><dt className="text-[var(--brand-neutral)]">Puesto actual</dt><dd className="text-xl tabular-nums">{result.puesto_actual}º</dd></div>
                   <div><dt className="text-[var(--brand-neutral)]">Puesto simulado</dt><dd className="text-xl tabular-nums">{result.puesto_simulado}º</dd></div>
                 </dl>

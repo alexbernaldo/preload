@@ -22,7 +22,7 @@ from backend.services import study_files as sf
 ENGINE_LOCK = threading.RLock()
 
 
-class JobCancelled(Exception):
+class JobCancelled(orch.RunCancelled):
     """El consultor canceló el trabajo; se detiene entre pasos."""
 
 
@@ -70,11 +70,13 @@ class JobRun(orch.Run):
 
 
 def make_run(*, project_dir: Path, study_dir: Path, modo: str, brief_path: Path, marca_prospecto: str | None,
-             provider: str, hooks: Any = None) -> JobRun:
+             provider: str, hooks: Any = None, ficha_prospecto: FichaMarca | None = None) -> JobRun:
     params = inspect.signature(orch.Run.__init__).parameters
     kw: dict[str, Any] = {"modo": modo, "brief_path": brief_path, "marca_prospecto": marca_prospecto, "provider": provider}
     if "study_dir" in params:
         kw["study_dir"] = study_dir
+    if "ficha_prospecto" in params:
+        kw["ficha_prospecto"] = ficha_prospecto
     if "run_dir" in params:
         kw["run_dir"] = Path(project_dir) / "run"
     else:

@@ -1,0 +1,9 @@
+﻿Marca,Nivel,Rol,Dominio_propio,Alias
+Academia Lingua Turia,foco,MARCA DEL BRIEF,linguaturia.example,
+Escuela Babel,foco,competidor declarado,,
+Idiomas Costa,foco,competidor declarado,,
+Centro Polilingüe,foco,competidor declarado,,
+Metrolengua,contexto,competidor detectado,metrolengua.com,
+Costa de Valencia,contexto,competidor detectado,costadevalencia.org,
+Akralingua,contexto,competidor detectado,academia-idiomas-alicante.com,
+Academia Valencia,contexto,competidor detectado,academia-valencia.com,

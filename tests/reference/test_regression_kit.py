@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 
 import pandas as pd
 import pytest
@@ -43,6 +44,11 @@ def test_json_igual_a_la_instantanea(snap: dict, nombre: str) -> None:
     _assert_json_igual(esperado, actual, nombre)
 
 
+def _ids(celda: object) -> list[str]:
+    """IDs de evidencia de una celda, sea lista, array de numpy o su texto (la repr cambia con la versión de pandas y los saltos de línea)."""
+    return sorted(re.findall(r"EJ-\d+", str(celda)))
+
+
 def test_tablas_iguales_a_la_instantanea(snap: dict) -> None:
     esperadas = sorted(p.stem for p in (SNAPSHOT_DIR / "tablas").glob("*.csv"))
     assert esperadas == sorted(snap["tablas"])
@@ -50,6 +56,9 @@ def test_tablas_iguales_a_la_instantanea(snap: dict) -> None:
         exp = pd.read_csv(SNAPSHOT_DIR / "tablas" / f"{nombre}.csv", encoding="utf-8-sig")
         actual = pd.read_csv(io.StringIO(snap["tablas"][nombre].to_csv(index=False)))
         assert list(exp.columns) == list(actual.columns), nombre
+        if "evidencia_ids" in exp.columns:  # mismas evidencias, sin depender del formato ni del orden
+            assert [_ids(c) for c in exp["evidencia_ids"]] == [_ids(c) for c in actual["evidencia_ids"]], f"{nombre}: evidencia_ids"
+            exp, actual = exp.drop(columns="evidencia_ids"), actual.drop(columns="evidencia_ids")
         pd.testing.assert_frame_equal(exp, actual, check_exact=False, rtol=0, atol=TOL, obj=nombre)
 
 

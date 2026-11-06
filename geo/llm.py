@@ -108,6 +108,11 @@ def estimate_cost(
     return (tok_in * price_in + tok_out * price_out) / 1_000_000.0
 
 
+def is_mock_provider(provider: str | None = None) -> bool:
+    """`True` si el proveedor efectivo es `mock`: solo entonces se admiten respaldos simulados ante un fallo."""
+    return (provider or _settings.get("LLM_PROVIDER") or LLM_PROVIDER or "mock").strip().lower() == "mock"
+
+
 def resolve_model(provider: str, prompt_version: str, model: str | None = None) -> str:
     if model:
         return model
@@ -182,8 +187,8 @@ def _call_provider_raw(
     system: str,
     user: str,
     temperature: float,
-) -> tuple[str, int, int, float | None]:
-    """Realiza una llamada al proveedor con reintentos tenacity. Devuelve (texto, tok_in, tok_out, coste_usd)."""
+) -> tuple[str, int, int, float | None, str]:
+    """Realiza una llamada al proveedor con reintentos tenacity. Devuelve (texto, tok_in, tok_out, coste_usd, modelo que respondió)."""
     active_provider = (provider or "").strip().lower()
 
     if active_provider == "openrouter":
@@ -193,9 +198,10 @@ def _call_provider_raw(
                 model=model,
                 temperature=temperature,
                 json_mode=True,
+                max_tokens=_settings.get_int("LLM_MAX_TOKENS"),  # los modelos con razonamiento gastan parte del tope antes del JSON
                 retries=2,
             )
-            return res.text, res.tokens_in, res.tokens_out, res.cost_usd
+            return res.text, res.tokens_in, res.tokens_out, res.cost_usd, res.model or model
         except _openrouter.OpenRouterError as exc:
             if not getattr(exc, "retryable", False):
                 raise LLMConfigError(str(exc)) from exc
@@ -222,7 +228,7 @@ def _call_provider_raw(
             )
             tok_in = int(getattr(resp.usage, "input_tokens", len(system + user) // 4))
             tok_out = int(getattr(resp.usage, "output_tokens", len(text_out) // 4))
-            return text_out, tok_in, tok_out, None
+            return text_out, tok_in, tok_out, None, getattr(resp, "model", None) or chosen_model
         except Exception as exc:
             raise LLMProviderError(f"Error en llamada Anthropic: {exc}") from exc
 
@@ -248,7 +254,7 @@ def _call_provider_raw(
             usage = resp.usage
             tok_in = int(usage.prompt_tokens if usage else len(system + user) // 4)
             tok_out = int(usage.completion_tokens if usage else len(text_out) // 4)
-            return text_out, tok_in, tok_out, None
+            return text_out, tok_in, tok_out, None, getattr(resp, "model", None) or chosen_model
         except Exception as exc:
             raise LLMProviderError(f"Error en llamada OpenAI: {exc}") from exc
 
@@ -297,6 +303,18 @@ def complete_json(
             validated = schema.model_validate(cached_payload["data"])
             with _TRACKER.lock:
                 _TRACKER.cache_hits += 1
+                _TRACKER.records.append(
+                    {
+                        "provider": cached_payload.get("provider", active_provider),
+                        "model": active_model,
+                        "model_respondido": cached_payload.get("model_respondido") or cached_payload.get("model") or active_model,
+                        "prompt_version": prompt_version,
+                        "tokens_in": 0,
+                        "tokens_out": 0,
+                        "cache_file": cache_file.name,
+                        "cache": True,
+                    }
+                )
             return validated
         except Exception:
             pass
@@ -338,6 +356,7 @@ def complete_json(
             {
                 "provider": "mock",
                 "model": "mock",
+                "model_respondido": "mock",
                 "prompt_version": prompt_version,
                 "tokens_in": tok_in,
                 "tokens_out": tok_out,
@@ -368,7 +387,7 @@ def complete_json(
         f"{schema_hint}"
     )
 
-    raw_text, tok_in, tok_out, cost_usd = _call_provider_raw(
+    raw_text, tok_in, tok_out, cost_usd, model_resp = _call_provider_raw(
         provider=active_provider,
         model=active_model,
         system=enriched_system,
@@ -388,6 +407,7 @@ def complete_json(
             {
                 "provider": active_provider,
                 "model": active_model,
+                "model_respondido": model_resp,
                 "prompt_version": prompt_version,
                 "tokens_in": tok_in,
                 "tokens_out": tok_out,
@@ -408,7 +428,7 @@ def complete_json(
             f"Tu respuesta anterior falló la validación JSON/Pydantic con este error:\n{err}\n"
             "Corrige y devuelve únicamente el JSON válido."
         )
-        raw_text2, tok_in2, tok_out2, cost_usd2 = _call_provider_raw(
+        raw_text2, tok_in2, tok_out2, cost_usd2, model_resp = _call_provider_raw(
             provider=active_provider,
             model=active_model,
             system=enriched_system,
@@ -426,25 +446,19 @@ def complete_json(
                 _TRACKER.cost_eur += estimate_cost_for_model(active_model, tok_in2, tok_out2)
         tok_in += tok_in2
         tok_out += tok_out2
-        parsed2 = json.loads(_extract_json_str(raw_text2))
-        validated = schema.model_validate(parsed2)
+        try:
+            parsed2 = json.loads(_extract_json_str(raw_text2))
+            validated = schema.model_validate(parsed2)
+        except (json.JSONDecodeError, ValidationError) as err2:
+            raise LLMProviderError(f"El modelo no devolvió un JSON válido tras el reintento: {err2}") from err2
 
-    _TRACKER.records.append(
-        {
-            "provider": active_provider,
-            "model": active_model,
-            "prompt_version": prompt_version,
-            "tokens_in": tok_in,
-            "tokens_out": tok_out,
-            "cache_file": cache_file.name,
-        }
-    )
     if use_cache:
         cache_file.write_text(
             json.dumps(
                 {
                     "provider": active_provider,
                     "model": active_model,
+                    "model_respondido": model_resp,
                     "prompt_version": prompt_version,
                     "data": validated.model_dump(mode="json"),
                 },

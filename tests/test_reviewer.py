@@ -132,7 +132,8 @@ def test_writer_and_export_client_and_prospect_f11() -> None:
         study_dir=REFERENCE_DIR,
     )
     assert prop_cliente.modo == "cliente"
-    assert len(prop_cliente.secciones) == 10
+    assert len(prop_cliente.secciones) == 11  # 10 secciones + el anexo de trazabilidad de las evidencias
+    assert list(prop_cliente.secciones)[-1].startswith("Anexo A")
     assert prop_cliente.revision.aprobado is True
     assert prop_cliente.revision.cifras_no_trazables == 0
 

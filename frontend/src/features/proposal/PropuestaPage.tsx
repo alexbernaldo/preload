@@ -5,7 +5,9 @@ import { Button, Chip, CostConfirm, EmptyState, ErrorState, Markdown, OriginTag,
 import { useProgress } from '@/api/hooks'
 import { isPending } from '@/features/plan/http'
 import { formatNum } from '@/lib/format'
+import { useEsSoloLectura } from '@/lib/soloLectura'
 import { exportUrl, type Proposal, useProposal, useRegenerate, useRegenerateEstimate } from './api'
+import { MetadataAnnex } from './MetadataAnnex'
 import { Seal } from './Seal'
 
 const link = 'rounded border border-[var(--brand-neutral)]/40 px-3 py-1.5 text-sm'
@@ -20,17 +22,33 @@ function Document({ proposal }: { proposal: Proposal }) {
         </ol>
       </nav>
       <div className="grid gap-8">
-        {proposal.secciones.map((s) => (
-          <article key={s.id} id={`seccion-${s.id}`} className="scroll-mt-4 grid gap-2">
-            <header className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">{s.titulo}</h2>
-              <OriginTag origen={s.origen.origen} modelo={s.origen.modelo} />
-            </header>
+        {proposal.secciones.map((s) => {
+          const esAnexo = /^anexo/i.test(s.titulo)
+          const cuerpo = (
             <div className="min-w-0 max-w-full overflow-x-auto [&_p]:my-2 [&_p]:max-w-[72ch] [&_table]:my-3 [&_table]:text-sm [&_td]:border [&_td]:border-[var(--brand-neutral)]/30 [&_td]:p-1.5 [&_th]:border [&_th]:border-[var(--brand-neutral)]/30 [&_th]:p-1.5 [&_th]:text-left [&_ul]:list-disc [&_ul]:pl-5">
               <Markdown source={s.markdown} />
             </div>
-          </article>
-        ))}
+          )
+          return (
+            <article key={s.id} id={`seccion-${s.id}`} className="scroll-mt-4 grid gap-2">
+              {esAnexo ? (
+                // El detalle técnico de trazabilidad no se lee de corrido: queda plegado hasta que se abre.
+                <details className="rounded border border-[var(--brand-neutral)]/30 p-3">
+                  <summary className="cursor-pointer text-lg font-semibold">{s.titulo} <span className="text-sm font-normal text-[var(--brand-neutral)]">(detalle técnico, pulsa para abrir)</span></summary>
+                  <div className="mt-3">{cuerpo}</div>
+                </details>
+              ) : (
+                <>
+                  <header className="flex flex-wrap items-center justify-between gap-2">
+                    <h2 className="text-lg font-semibold">{s.titulo}</h2>
+                    <OriginTag origen={s.origen.origen} modelo={s.origen.modelo} />
+                  </header>
+                  {cuerpo}
+                </>
+              )}
+            </article>
+          )
+        })}
       </div>
     </div>
   )
@@ -59,6 +77,7 @@ export default function PropuestaPage() {
   const { id = '' } = useParams()
   const q = useProposal(id)
   const [confirming, setConfirming] = useState(false)
+  const soloLectura = useEsSoloLectura()
   const estimate = useRegenerateEstimate(id, confirming)
   const regenerate = useRegenerate(id)
   const progress = useProgress(id)
@@ -82,15 +101,16 @@ export default function PropuestaPage() {
   const p = q.data
   const items = [{ value: 'documento', label: p.modo === 'prospecto' ? 'Propuesta al prospecto' : 'Documento del cliente', content: <Document proposal={p} /> }]
   if (p.correo) items.push({ value: 'correo', label: 'Correo comercial', content: <Email correo={p.correo} /> })
+  if (p.metadatos) items.push({ value: 'anexo', label: 'Anexo de modelos', content: <MetadataAnnex meta={p.metadatos} /> })
 
   return (
     <div className="grid gap-6">
       <PageHeader
         title="Propuesta"
-        description={`${p.marca} · ${p.modo === 'prospecto' ? 'modo prospecto' : 'modo cliente'} · ${formatNum(p.secciones.length)} secciones`}
+        description={`${p.marca} · ${p.modo === 'prospecto' ? 'modo prospecto' : 'modo cliente'} · ${formatNum(p.secciones.filter((x) => !/^anexo/i.test(x.titulo)).length)} secciones`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button className={`${link} disabled:opacity-50`} disabled={running || regenerate.isPending} onClick={() => setConfirming(true)}>Regenerar redacción</Button>
+            {!soloLectura && <Button className={`${link} disabled:opacity-50`} disabled={running || regenerate.isPending} onClick={() => setConfirming(true)}>Regenerar redacción</Button>}
             {(p.exportaciones ?? []).includes('docx') && <a className={link} href={exportUrl(id, 'docx')} download>Descargar .docx</a>}
             {(p.exportaciones ?? []).includes('md') && <a className={link} href={exportUrl(id, 'md')} download>Descargar .md</a>}
           </div>

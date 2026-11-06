@@ -7,6 +7,7 @@ from fastapi import APIRouter
 
 from backend.api_models import Limits, ModelPrices, ModelRoles, Settings, SettingsTest, SettingsUpdate
 from backend.deps import get_data_dir
+from backend.services import models_check
 from geo import openrouter as orc
 from geo import settings as gs
 
@@ -17,7 +18,9 @@ def _get_settings_payload() -> Settings:
     cur = gs.current()
     raw_key = cur.get("OPENROUTER_API_KEY", "")
     has_key = bool(raw_key.strip())
-    masked = gs.mask(raw_key) if has_key else None
+    presentacion = gs.get("PRESENTATION_MODE").strip().lower() in ("1", "true", "si", "sí", "on")
+    # En modo presentación ni la máscara de la clave ni la ruta de la carpeta de datos (con el usuario del sistema) salen del servidor.
+    masked = gs.mask(raw_key) if has_key and not presentacion else None
     
     roles = ModelRoles(
         juez=cur.get("LLM_MODEL"),
@@ -43,8 +46,12 @@ def _get_settings_payload() -> Settings:
         clave_mascara=masked,
         modelos=roles,
         limites=limits,
-        carpeta_datos=data_dir,
-        modelos_inexistentes=[],
+        carpeta_datos=None if presentacion else data_dir,
+        modo_presentacion=presentacion,
+        busqueda={k: gs.get(f"ENGINE_SEARCH_{k.upper()}") for k in ("chatgpt", "gemini", "claude", "perplexity")},
+        agencia=gs.get("AGENCY_NAME"),
+        consultor=gs.get("CONSULTANT_NAME"),
+        modelos_inexistentes=(models_check.missing_models() if gs.get("LLM_PROVIDER").strip().lower() == "openrouter" else []),
     )
 
 
@@ -74,6 +81,18 @@ def put_settings(body: SettingsUpdate) -> Settings:
             to_save["ENGINE_MODEL_CLAUDE"] = m.claude
         if m.perplexity:
             to_save["ENGINE_MODEL_PERPLEXITY"] = m.perplexity
+    if body.busqueda:
+        from geo import search_config
+
+        for motor, spec in body.busqueda.items():
+            if motor.lower() in ("chatgpt", "gemini", "claude", "perplexity") and spec.strip():
+                to_save[f"ENGINE_SEARCH_{motor.upper()}"] = str(search_config.parse(spec))  # forma canónica
+    if body.agencia is not None:
+        to_save["AGENCY_NAME"] = body.agencia.strip()
+    if body.consultor is not None:
+        to_save["CONSULTANT_NAME"] = body.consultor.strip()
+    if body.modo_presentacion is not None:
+        to_save["PRESENTATION_MODE"] = "1" if body.modo_presentacion else "0"
     if body.limites:
         lim = body.limites
         to_save["LLM_CONCURRENCY"] = str(lim.concurrencia)
@@ -91,15 +110,15 @@ def post_settings_test() -> SettingsTest:
     model = gs.get("LLM_MODEL") or "google/gemini-2.5-flash"
     try:
         res = orc.test_connection(model)
-        info = res.get("key_info") or {}
-        coste_eur = res.get("coste_usd", 0.0) * gs.get_float("USD_EUR") if res.get("coste_usd") else 0.0
+        info = res.get("key") or {}
+        coste_usd = res.get("cost_usd")
         return SettingsTest(
             ok=True,
-            latencia_ms=res.get("latencia_ms"),
-            coste_eur=round(coste_eur, 5),
-            gasto_clave_usd=info.get("usage"),
-            limite_clave_usd=info.get("limit"),
-            mensaje="Conexión con OpenRouter correcta.",
+            latencia_ms=int(round(float(res.get("latency_s") or 0.0) * 1000)),
+            coste_eur=round(float(coste_usd) * gs.get_float("USD_EUR"), 5) if coste_usd else 0.0,
+            gasto_clave_usd=None if gs.get("PRESENTATION_MODE").strip() == "1" else info.get("usage"),
+            limite_clave_usd=None if gs.get("PRESENTATION_MODE").strip() == "1" else info.get("limit"),
+            mensaje=f"Conexión con OpenRouter correcta (modelo {res.get('model') or model}).",
         )
     except Exception as exc:
         return SettingsTest(
@@ -123,7 +142,7 @@ def get_settings_models() -> list[ModelPrices]:
                 nombre=m.get("name"),
                 precio_in_usd_m=m.get("price_in_per_m"),
                 precio_out_usd_m=m.get("price_out_per_m"),
-                contexto=m.get("context_length"),
+                contexto=m.get("context"),
             )
         )
     return out

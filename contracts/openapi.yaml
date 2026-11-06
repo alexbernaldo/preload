@@ -669,6 +669,40 @@ paths:
                 tope_eur: 15.0
         '404':
           $ref: '#/components/responses/NotFound'
+  /estimates/total:
+    get:
+      summary: Estimación del lanzamiento completo (estudio en vivo + análisis)
+      tags:
+      - estimates
+      operationId: get_estimates_total
+      parameters:
+      - name: project_id
+        in: query
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Estimate'
+              example:
+                pasos:
+                - id: judge
+                  nombre: Juez
+                  llamadas: 624
+                  tokens_in: 900000
+                  tokens_out: 90000
+                  eur: 1.1
+                total_llamadas: 624
+                total_eur: 1.1
+                minutos: 6.5
+                supera_tope: false
+                tope_eur: 15.0
+        '404':
+          $ref: '#/components/responses/NotFound'
   /estimates/analysis:
     get:
       summary: Estimación del análisis
@@ -1060,6 +1094,56 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/Unprocessable'
+  /projects/{id}/market/discovered:
+    get:
+      summary: Marcas recomendadas que no se monitorizan
+      tags:
+      - market
+      operationId: get_projects_id_market_discovered
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DiscoveredBrands'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /projects/{id}/market/discovered/add:
+    post:
+      summary: Añade candidatas al estudio
+      tags:
+      - market
+      operationId: post_projects_id_market_discovered_add
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AddDiscovered'
+      responses:
+        '200':
+          description: Correcto
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AddedBrands'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/Unprocessable'
   /projects/{id}/market:
     get:
       summary: Competencia (ContrasteMercado)
@@ -1331,6 +1415,7 @@ paths:
           - market
           - findings
           - plan
+          - marcas
       responses:
         '200':
           description: Correcto
@@ -2344,6 +2429,24 @@ components:
           type: array
           items:
             type: string
+        modelos_motor:
+          type: object
+          nullable: true
+          description: Modelo(s) que respondieron de verdad por motor (solo estudio en vivo).
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        busquedas_motor:
+          type: object
+          nullable: true
+          description: Búsqueda que usó cada motor (nativa o externa, con proveedor y número de resultados).
+          additionalProperties:
+            type: string
+        limitacion_busqueda:
+          type: string
+          nullable: true
+          description: Frase de limitación metodológica si alguna búsqueda no es la nativa del asistente.
       required:
       - ejecuciones
       - motores
@@ -2557,6 +2660,62 @@ components:
       - declarada_en_brief
       - detectada_en_datos
       - tasa_aparicion_espontanea
+    DiscoveredBrands:
+      type: object
+      properties:
+        candidatas:
+          type: array
+          items:
+            type: object
+            properties:
+              nombre:
+                type: string
+              apariciones:
+                type: integer
+              motores:
+                type: array
+                items:
+                  type: string
+              dominio:
+                type: string
+                nullable: true
+              evidencia_ids:
+                type: array
+                items:
+                  type: string
+              institucion_publica:
+                type: boolean
+            required:
+            - nombre
+            - apariciones
+            - motores
+            - evidencia_ids
+        aviso:
+          type: string
+          nullable: true
+      required:
+      - candidatas
+    AddDiscovered:
+      type: object
+      properties:
+        nombres:
+          type: array
+          items:
+            type: string
+      required:
+      - nombres
+    AddedBrands:
+      type: object
+      properties:
+        anadidas:
+          type: array
+          items:
+            type: string
+        marcas:
+          type: integer
+      required:
+      - anadidas
+      - marcas
     ContrasteMercado:
       type: object
       properties:
@@ -2897,6 +3056,12 @@ components:
             - capacidad
         aprobado:
           type: boolean
+        responsables:
+          type: array
+          nullable: true
+          description: Responsables válidos según el perfil de sector (sin «equipo médico» fuera de salud).
+          items:
+            type: string
       required:
       - plan
       - avisos
@@ -2944,6 +3109,9 @@ components:
         lider:
           type: string
           nullable: true
+        sin_apariciones:
+          type: boolean
+          description: Ninguna marca monitorizada aparece en las respuestas (solo ámbito espontáneo).
         indicadores:
           type: object
           additionalProperties: true
@@ -3015,6 +3183,14 @@ components:
             type: string
         fecha:
           type: string
+        modelo:
+          type: string
+          nullable: true
+          description: Id del modelo que respondió esta ejecución (solo estudio en vivo).
+        busqueda:
+          type: string
+          nullable: true
+          description: Búsqueda que usó esta ejecución (solo estudio en vivo).
       required:
       - ejecucion_id
       - prompt_id
@@ -3175,6 +3351,49 @@ components:
       - incidencias_normativas
       - entidades_fuera_catalogo
       - aprobado
+    ProposalMeta:
+      type: object
+      nullable: true
+      description: Anexo de metadatos con los modelos que respondieron de verdad.
+      properties:
+        modelos:
+          type: array
+          items:
+            type: object
+            properties:
+              rol:
+                type: string
+              modelo:
+                type: string
+            required:
+            - rol
+            - modelo
+        motores:
+          type: array
+          items:
+            type: object
+            properties:
+              motor:
+                type: string
+              modelos:
+                type: array
+                items:
+                  type: string
+              busqueda:
+                type: string
+                nullable: true
+            required:
+            - motor
+            - modelos
+        ejecuciones:
+          type: integer
+          nullable: true
+        limitacion_busqueda:
+          type: string
+          nullable: true
+      required:
+      - modelos
+      - motores
     Proposal:
       type: object
       properties:
@@ -3209,11 +3428,14 @@ components:
             enum:
             - docx
             - md
+        metadatos:
+          $ref: '#/components/schemas/ProposalMeta'
       required:
       - modo
       - marca
       - secciones
       - sello
+
     JudgeValidation:
       type: object
       properties:
@@ -3417,20 +3639,48 @@ components:
           $ref: '#/components/schemas/Limits'
         carpeta_datos:
           type: string
+          nullable: true
+          description: Oculta (null) en modo presentación.
         modelos_inexistentes:
           type: array
+          nullable: true
+          description: null si no se pudo consultar el catálogo de OpenRouter (modelos sin validar).
           items:
             type: string
+        busqueda:
+          type: object
+          nullable: true
+          description: 'Búsqueda web por motor (chatgpt, gemini, claude, perplexity): nativa, nativa:low, parallel:fast:3, exa:3, ninguna…'
+          additionalProperties:
+            type: string
+        modo_presentacion:
+          type: boolean
+          description: Si está activo, la API no devuelve la máscara de la clave ni la ruta de datos y la interfaz oculta Calidad y trazas.
+        agencia:
+          type: string
+          description: Nombre de la agencia que firma el correo comercial del modo prospecto.
+        consultor:
+          type: string
+          description: Nombre del consultor que firma el correo comercial.
       required:
       - clave_configurada
       - modelos
       - limites
-      - carpeta_datos
     SettingsUpdate:
       type: object
       properties:
         clave:
           type: string
+        busqueda:
+          type: object
+          additionalProperties:
+            type: string
+        agencia:
+          type: string
+        consultor:
+          type: string
+        modo_presentacion:
+          type: boolean
         modelos:
           $ref: '#/components/schemas/ModelRoles'
         limites:

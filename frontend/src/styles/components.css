@@ -105,7 +105,7 @@ textarea.field { height: auto; min-height: 72px; padding: var(--s-2) var(--s-3);
 @keyframes dialog-in { from { opacity: 0; transform: scale(0.96); } }
 @keyframes dialog-out { to { opacity: 0; transform: scale(0.96); } }
 .drawer {
-  position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; width: min(760px, 100vw); overflow-y: auto; overflow-x: hidden;
+  position: fixed; z-index: 41; top: 0; right: 0; bottom: 0; width: min(920px, 100vw); overflow-y: auto; overflow-x: hidden;
   background: var(--surface); border-left: 1px solid var(--border); box-shadow: var(--shadow-drawer); padding: var(--s-5) var(--s-6);
 }
 .drawer > * { max-width: 100%; }
@@ -221,7 +221,18 @@ textarea.field { height: auto; min-height: 72px; padding: var(--s-2) var(--s-3);
 .alert { padding: var(--s-2) var(--s-3); border-radius: var(--r-control); font-size: var(--text-sm); border: 1px solid color-mix(in srgb, var(--bad) 40%, var(--border)); background: color-mix(in srgb, var(--bad) 8%, var(--surface)); color: var(--bad); margin-top: var(--s-3); }
 
 /* ---------- Tabla ---------- */
-.table-wrap { overflow-x: auto; }
+/* Sombras en los bordes que indican que la tabla se desplaza en horizontal (solo aparecen si hay contenido oculto). */
+.table-wrap {
+  overflow-x: auto; scrollbar-width: thin; max-width: 100%;
+  background:
+    linear-gradient(to right, var(--surface) 30%, transparent) left center / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--surface) 30%, transparent) right center / 28px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(21 26 34 / 0.22), transparent) left center / 12px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(21 26 34 / 0.22), transparent) right center / 12px 100% no-repeat scroll;
+}
+.table-hint { font-size: var(--text-xs); color: var(--fg-muted); margin: var(--s-2) 0 0; }
+.drawer .exec, .drawer .exec > * { min-width: 0; }
+.drawer .table th, .drawer .table td { padding: 6px var(--s-2); font-size: var(--text-xs); }
 .table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: var(--text-sm); }
 .table th { position: sticky; top: 0; text-align: left; font-weight: 600; font-size: var(--text-xs); text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-muted); background: var(--surface-2); padding: var(--s-2) var(--s-3); border-bottom: 1px solid var(--border); white-space: nowrap; }
 .table th:first-child { border-top-left-radius: var(--r-control); }
@@ -459,3 +470,21 @@ textarea.field { height: auto; min-height: 72px; padding: var(--s-2) var(--s-3);
 .exec-answer mark { padding: 0 2px; border-radius: 3px; }
 .exec-sources { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .exec-empty { color: var(--fg-muted); }
+
+/* Búsqueda web de cada asistente (Datos del estudio) */
+.search-note { margin: var(--space-3, 12px) 0; font-size: 0.875rem; color: var(--fg-muted); }
+.search-list { margin: 0; padding-left: 1.1rem; display: grid; gap: 2px; }
+.search-limit { margin: 8px 0 0; max-width: 72ch; }
+
+/* Solo para lectores de pantalla */
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Tabla «Marcas recomendadas que no estás monitorizando»: columnas fijas, nombres largos con salto de línea y aire entre columnas */
+.tabla-descubiertas { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--text-sm, 0.875rem); }
+.tabla-descubiertas th { text-align: left; font-weight: 600; padding: 8px 16px; border-bottom: 1px solid var(--border); }
+.tabla-descubiertas td { padding: 8px 16px; vertical-align: top; border-bottom: 1px solid var(--border); overflow-wrap: break-word; }
+.tabla-descubiertas .col-casilla { width: 3rem; padding-right: 0; }
+.tabla-descubiertas .col-apariciones { width: 7rem; }
+.tabla-descubiertas .col-asistentes { width: 13rem; }
+.tabla-descubiertas .col-evidencia { width: 8.5rem; }
+.tabla-descubiertas .etiqueta-publica { display: block; font-size: var(--text-xs, 0.75rem); color: var(--fg-muted); }

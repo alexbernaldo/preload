@@ -10,7 +10,16 @@ from typing import Any
 
 import requests
 
-from geo.settings import get, get_float
+from collections.abc import Callable
+
+from geo.settings import clave_sesion, get, get_float
+
+try:  # usa el almacén de certificados del sistema (redes con inspección TLS); sin el paquete se usa el de certifi
+    import truststore
+
+    truststore.inject_into_ssl()
+except Exception:  # noqa: BLE001 - es opcional
+    pass
 
 DEFAULT_BASE_URL = "https://openrouter.ai/api/v1"
 APP_TITLE = "Preload"
@@ -35,19 +44,37 @@ class ChatResult:
     cost_usd: float | None
     citations: list[str] = field(default_factory=list)
     raw: dict = field(default_factory=dict)
+    finish_reason: str | None = None  # `length` = respuesta cortada por el tope de tokens
+    usage: dict = field(default_factory=dict)  # `usage` tal cual lo devuelve OpenRouter (coste y desglose)
+    citation_titles: dict[str, str] = field(default_factory=dict)  # url -> título de la cita
 
 
 def _base_url() -> str:
     return (os.getenv("OPENROUTER_BASE_URL") or get("OPENROUTER_BASE_URL") or DEFAULT_BASE_URL).rstrip("/")
 
 
+# Ganchos del modo compartido (los pone backend/services/compartido.py): comprueban el tope antes de cada llamada con la clave
+# del anfitrión y apuntan su coste después. Con la clave propia del invitado no se llaman.
+GUARDIA_GASTO: Callable[[], None] | None = None
+REGISTRO_GASTO: Callable[[float], None] | None = None
+
+
 def _api_key(api_key: str | None) -> str:
     if api_key is not None:
         return api_key.strip()
+    propia = clave_sesion()
+    if propia:
+        return propia
     env = os.getenv("OPENROUTER_API_KEY")
     if env is not None and env.strip() != "":
         return env.strip()
     return get("OPENROUTER_API_KEY").strip()
+
+
+def _search_payload(cfg) -> dict:
+    from geo.search_config import payload
+
+    return payload(cfg)
 
 
 def _headers(api_key: str) -> dict[str, str]:
@@ -56,6 +83,53 @@ def _headers(api_key: str) -> dict[str, str]:
     h["HTTP-Referer"] = referer
     h["X-Title"] = APP_TITLE
     return h
+
+
+MAX_RETRY_AFTER_S = 60.0
+
+NO_CREDIT_HINT = (
+    "Sin saldo en OpenRouter (HTTP 402): añade crédito en openrouter.ai/settings/credits "
+    "y reanuda el trabajo; lo ya pagado queda en la caché y no se repite"
+)
+
+
+def _wait_seconds(resp: requests.Response | None, attempt: int) -> float:
+    """Espera antes de reintentar: la cabecera `Retry-After` del proveedor (segundos o fecha HTTP) o la espera exponencial."""
+    default = float(min(2 ** attempt, 10))
+    if resp is None:
+        return default
+    raw = (resp.headers.get("Retry-After") or "").strip()
+    if not raw:
+        return default
+    try:
+        return max(0.0, min(float(raw), MAX_RETRY_AFTER_S))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        from datetime import datetime, timezone
+
+        when = parsedate_to_datetime(raw)
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return max(0.0, min((when - datetime.now(timezone.utc)).total_seconds(), MAX_RETRY_AFTER_S))
+    except Exception:
+        return default
+
+
+def _citation_titles(data: dict) -> dict[str, str]:
+    """Título de cada cita (`url_citation.title`), por URL: en Gemini es lo único que dice de qué dominio viene un enlace de redirección."""
+    try:
+        msg = data["choices"][0]["message"]
+    except Exception:
+        return {}
+    out: dict[str, str] = {}
+    for a in msg.get("annotations") or []:
+        if isinstance(a, dict) and a.get("type") == "url_citation":
+            uc = a.get("url_citation") or {}
+            if uc.get("url") and uc.get("title"):
+                out[uc["url"]] = str(uc["title"])
+    return out
 
 
 def _extract_citations(data: dict) -> list[str]:
@@ -86,10 +160,15 @@ def _extract_citations(data: dict) -> list[str]:
 
 
 def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
-         max_tokens=4096, api_key=None, retries=4) -> ChatResult:
+         max_tokens=4096, api_key=None, retries=4, web_config=None) -> ChatResult:
+    """`web_search`: activa la búsqueda web. `web_config` (`geo.search_config.Busqueda`) la configura; sin ella, el plugin web por defecto."""
     key = _api_key(api_key)
     if not key:
         raise OpenRouterError("Falta OPENROUTER_API_KEY.", status=401, retryable=False)
+
+    con_clave_del_anfitrion = api_key is None and not clave_sesion()
+    if con_clave_del_anfitrion and GUARDIA_GASTO is not None:
+        GUARDIA_GASTO()
 
     url = f"{_base_url()}/chat/completions"
     payload: dict[str, Any] = {
@@ -101,8 +180,11 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
     }
     if json_mode:
         payload["response_format"] = {"type": "json_object"}
-    if web_search and not str(model).startswith("perplexity/"):
-        payload["plugins"] = [{"id": "web", "max_results": 5}]
+    if web_search and not str(model).startswith("perplexity/"):  # Perplexity (sonar) ya busca por sí mismo
+        if web_config is None:
+            payload["plugins"] = [{"id": "web", "max_results": 5}]
+        else:
+            payload.update(_search_payload(web_config))
 
     had_response_format = json_mode
     attempt = 0
@@ -147,7 +229,7 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
             if resp.status_code == 401:
                 hint = "Clave inválida o revocada"
             elif resp.status_code == 402:
-                hint = "Sin saldo en OpenRouter"
+                hint = NO_CREDIT_HINT
             elif resp.status_code == 404:
                 hint = "Modelo no encontrado"
             full = f"{hint or 'Error del proveedor'}: {msg}".strip(": ").strip()
@@ -175,8 +257,10 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
                     msg = (data.get("error") or {}).get("message", "") if isinstance(data, dict) else ""
                 except Exception:
                     msg = ""
-                raise OpenRouterError(msg or f"HTTP {resp.status_code}", status=resp.status_code, retryable=True)
-            time.sleep(min(2 ** attempt, 10))
+                limite = " (límite de peticiones)" if resp.status_code == 429 else ""
+                raise OpenRouterError(f"HTTP {resp.status_code}{limite}: {msg}".strip(": ").strip() or f"HTTP {resp.status_code}",
+                                      status=resp.status_code, retryable=True)
+            time.sleep(_wait_seconds(resp, attempt))
             attempt += 1
             continue
 
@@ -196,9 +280,13 @@ def chat(messages, *, model, temperature=0.0, json_mode=False, web_search=False,
         tok_out = int(usage.get("completion_tokens") or 0)
         cost = usage.get("cost")
         cost_usd = float(cost) if cost is not None else None
+        if con_clave_del_anfitrion and REGISTRO_GASTO is not None and cost_usd:
+            REGISTRO_GASTO(cost_usd * get_float("USD_EUR"))
         citations = _extract_citations(data)
         model_ret = data.get("model") or model
-        return ChatResult(text=text, model=model_ret, tokens_in=tok_in, tokens_out=tok_out, cost_usd=cost_usd, citations=citations, raw=data)
+        return ChatResult(text=text, model=model_ret, tokens_in=tok_in, tokens_out=tok_out, cost_usd=cost_usd, citations=citations, raw=data,
+                          finish_reason=choice.get("finish_reason"), usage=usage if isinstance(usage, dict) else {},
+                          citation_titles=_citation_titles(data))
 
     raise OpenRouterError("Error inesperado", status=None, retryable=True)
 
@@ -252,9 +340,15 @@ def list_models(force: bool = False) -> list[dict]:
             price_out_per_m = float(pout) * 1_000_000 if pout is not None else 0.0
         except (TypeError, ValueError):
             price_out_per_m = 0.0
+        try:
+            web = pricing.get("web_search")
+            web_usd = float(web) if web not in (None, "") else None
+        except (TypeError, ValueError):
+            web_usd = None
         out.append(
             {
                 "id": m.get("id"),
+                "web_search_usd": web_usd,
                 "name": m.get("name") or m.get("id"),
                 "price_in_per_m": price_in_per_m,
                 "price_out_per_m": price_out_per_m,
@@ -285,6 +379,18 @@ def model_price(model_id: str) -> tuple[float, float] | None:
     for m in models:
         if m.get("id") == model_id:
             return (m["price_in_per_m"] / 1_000_000.0, m["price_out_per_m"] / 1_000_000.0)
+    return None
+
+
+def web_search_price(model_id: str) -> float | None:
+    """Precio en USD de una búsqueda web del modelo según el catálogo (`pricing.web_search`); `None` si no consta.
+    Como `model_price`, no sale a la red: usa el catálogo ya descargado."""
+    models = cached_models()
+    if models is None:
+        return None
+    for m in models:
+        if m.get("id") == model_id:
+            return m.get("web_search_usd")
     return None
 
 

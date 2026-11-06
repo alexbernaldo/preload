@@ -1,10 +1,14 @@
-import { useState } from 'react'
+import { SelectorRepeticiones, repeticionesPorTamano } from './SelectorRepeticiones'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQuery } from '@tanstack/react-query'
-import { Button, Input, PageHeader, Panel, Textarea } from '@/components'
+import { BancoEditor, MarcasEditor, ResumenConsultas, type MarcaEstudio, type PlantillaEstudio } from './EditoresEstudio'
+import { Button, ErrorState, Input, PageHeader, Panel, Textarea } from '@/components'
 import { api } from '@/api/client'
-import { formatEur } from '@/lib/format'
+import { formatEur, formatNum } from '@/lib/format'
 import type { components } from '@/api/schema'
+import { failOnError } from '@/features/data/common'
+import { ModelValidationNotice } from '@/features/settings/ModelValidationNotice'
 
 type FichaPreview = components['schemas']['FichaPreview']
 type StudySummary = components['schemas']['StudySummary']
@@ -16,12 +20,6 @@ interface UploadReportItem {
   filas: number
   avisos?: string[]
   errores?: string[]
-}
-
-interface BrandItem {
-  nombre: string
-  nivel: 'foco' | 'competidor_primario' | 'competidor_secundario'
-  web?: string | null
 }
 
 export default function AsistentePage() {
@@ -45,14 +43,20 @@ export default function AsistentePage() {
   const [prospectCompetidores, setProspectCompetidores] = useState('')
 
   // Paso 3: Pestaña (subir CSV o en vivo)
-  const [pestanaDatos, setPestanaDatos] = useState<'csv' | 'vivo'>('csv')
+  // El modo prospecto no tiene CSV que subir: su pestaña por defecto es el estudio en vivo
+  const [pestanaElegida, setPestanaDatos] = useState<'csv' | 'vivo' | null>(null)
+  const pestanaDatos: 'csv' | 'vivo' = pestanaElegida ?? (tipo === 'prospecto' ? 'vivo' : 'csv')
   const [uploadReports, setUploadReports] = useState<UploadReportItem[]>([])
   const [studySummary, setStudySummary] = useState<StudySummary | null>(null)
 
   // Paso 3: En vivo
-  const [marcasEstudio, setMarcasEstudio] = useState<BrandItem[]>([])
-  const [promptsEstudio, setPromptsEstudio] = useState<any[]>([])
+  const [marcasEstudio, setMarcasEstudio] = useState<MarcaEstudio[]>([])
+  const [promptsEstudio, setPromptsEstudio] = useState<PlantillaEstudio[]>([])
+  const [errorEstudio, setErrorEstudio] = useState<string | null>(null)
+  const [versionEstudio, setVersionEstudio] = useState(0)
+  const temporizador = useRef<number | undefined>(undefined)
   const [tamanoEstudio, setTamanoEstudio] = useState<'rapido' | 'estandar' | 'completo'>('estandar')
+  const [repeticiones, setRepeticiones] = useState<number>(repeticionesPorTamano('estandar'))
 
   // Paso 4: Ejecución
   const [revision, setRevision] = useState<'pausas' | 'continuo'>('pausas')
@@ -67,17 +71,20 @@ export default function AsistentePage() {
     },
   })
 
-  // Estimación total
-  const { data: estimacionTotal } = useQuery({
-    queryKey: ['estimates', projectId, pestanaDatos],
+  // Estimación total del lanzamiento (estudio en vivo + análisis). Se pide al llegar al paso 4, cuando la configuración
+  // del estudio ya está guardada, y nunca se reutiliza una respuesta anterior.
+  const { data: estimacionTotal, error: errorEstimacion, isPending: calculandoEstimacion } = useQuery({
+    queryKey: ['estimates', projectId, pestanaDatos, tamanoEstudio, repeticiones, paso],
     queryFn: async () => {
       if (!projectId) return null
-      const res = await api.GET('/estimates/analysis', {
-        params: { query: { project_id: projectId } },
-      })
+      const res = await api.GET('/estimates/total', { params: { query: { project_id: projectId } } })
+      failOnError(res)
       return (res.data as Estimate) ?? null
     },
-    enabled: Boolean(projectId && paso >= 3),
+    enabled: Boolean(projectId && paso === 4),
+    staleTime: 0,
+    gcTime: 0,
+    refetchOnMount: 'always',
   })
 
   // Mutación crear proyecto (Paso 1)
@@ -89,6 +96,7 @@ export default function AsistentePage() {
           tipo,
         },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: (data) => {
@@ -107,6 +115,7 @@ export default function AsistentePage() {
         params: { path: { id: projectId } },
         body: { texto },
       })
+      failOnError(res)
       return (res.data as FichaPreview) ?? null
     },
     onSuccess: (data) => {
@@ -137,6 +146,7 @@ export default function AsistentePage() {
           competidores: comps,
         },
       })
+      failOnError(res)
       return (res.data as FichaPreview) ?? null
     },
     onSuccess: (data) => {
@@ -174,11 +184,12 @@ export default function AsistentePage() {
       const res = await api.POST('/projects/{id}/study/brands/propose', {
         params: { path: { id: projectId } },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: (data) => {
       if (data && 'marcas' in data && Array.isArray(data.marcas)) {
-        setMarcasEstudio(data.marcas as BrandItem[])
+        setMarcasEstudio(data.marcas as unknown as MarcaEstudio[])
       }
     },
   })
@@ -190,29 +201,78 @@ export default function AsistentePage() {
       const res = await api.POST('/projects/{id}/study/prompts/propose', {
         params: { path: { id: projectId } },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: (data) => {
       if (data && 'prompts' in data && Array.isArray(data.prompts)) {
-        setPromptsEstudio(data.prompts)
+        setPromptsEstudio(data.prompts as unknown as PlantillaEstudio[])
       }
     },
   })
+
+  // Marcas y banco editables: se guardan en el servidor poco después de dejar de escribir y se recalcula el coste
+  const guardarConRetraso = (guardar: () => Promise<void>) => {
+    window.clearTimeout(temporizador.current)
+    temporizador.current = window.setTimeout(() => {
+      void guardar().then(() => { setErrorEstudio(null); setVersionEstudio((v) => v + 1) }).catch((e: Error) => setErrorEstudio(e.message))
+    }, 600)
+  }
+  const editarMarcas = (next: MarcaEstudio[]) => {
+    setMarcasEstudio(next)
+    if (!projectId) return
+    guardarConRetraso(async () => {
+      const res = await api.PUT('/projects/{id}/study/brands', { params: { path: { id: projectId } }, body: { marcas: next } as never })
+      failOnError(res)
+    })
+  }
+  const editarBanco = (next: PlantillaEstudio[]) => {
+    setPromptsEstudio(next)
+    if (!projectId) return
+    const activas = next.filter((p) => p.activo !== false).map(({ activo: _activo, ...resto }) => resto)
+    if (activas.length === 0) { setErrorEstudio('Deja al menos una plantilla activa.'); return }
+    guardarConRetraso(async () => {
+      const res = await api.PUT('/projects/{id}/study/prompts', { params: { path: { id: projectId } }, body: { prompts: activas } as never })
+      failOnError(res)
+    })
+  }
+  const { data: estimacionEstudio } = useQuery({
+    queryKey: ['estimate-study', projectId, tamanoEstudio, repeticiones, versionEstudio, marcasEstudio.length, promptsEstudio.length],
+    queryFn: async () => {
+      const res = await api.GET('/estimates/study', { params: { query: { project_id: projectId as string } } })
+      failOnError(res)
+      return (res.data as Estimate) ?? null
+    },
+    enabled: Boolean(projectId && paso === 3 && pestanaDatos === 'vivo' && marcasEstudio.length > 0 && promptsEstudio.length > 0),
+    staleTime: 0,
+  })
+
+  // Guarda el tamaño del estudio en vivo (el servidor lo toma como origen de datos «vivo»)
+  const guardarConfigEstudio = async (tamano: 'rapido' | 'estandar' | 'completo', reps: number = repeticiones) => {
+    if (!projectId) return
+    const res = await api.PUT('/projects/{id}/study/config', {
+      params: { path: { id: projectId } },
+      body: { tamano, motores: ['ChatGPT', 'Gemini', 'Perplexity', 'Claude'], repeticiones: reps },
+    })
+    failOnError(res)
+  }
 
   // Mutación lanzar (Paso 4)
   const mutLanzar = useMutation({
     mutationFn: async () => {
       if (!projectId) return null
+      if (pestanaDatos === 'vivo') await guardarConfigEstudio(tamanoEstudio)
       // Actualizar revisión
-      await api.PATCH('/projects/{id}', {
+      failOnError(await api.PATCH('/projects/{id}', {
         params: { path: { id: projectId } },
         body: { revision },
-      })
+      }))
       // Lanzar
       const res = await api.POST('/projects/{id}/run', {
         params: { path: { id: projectId } },
         body: { confirmo_coste: confirmoCoste },
       })
+      failOnError(res)
       return res.data
     },
     onSuccess: () => {
@@ -222,12 +282,16 @@ export default function AsistentePage() {
 
   const costeTotal = estimacionTotal?.total_eur ?? 0
 
+  // Cualquier fallo del servidor (422 de coste sin confirmar, 502 del proveedor, etc.) se muestra en pantalla.
+  const fallo = mutCrear.error ?? mutBrief.error ?? mutProspect.error ?? mutUpload.error ?? mutProposeBrands.error ?? mutProposePrompts.error ?? mutLanzar.error ?? errorEstimacion
+
   return (
     <div className="grid max-w-4xl gap-6 mx-auto w-full">
       <PageHeader
         title="Nuevo análisis"
         description="Asistente de configuración de proyecto, datos del estudio y parámetros de ejecución."
       />
+      {fallo && <ErrorState error={fallo} />}
 
       {/* Indicador de 4 pasos */}
       <div className="flex items-center justify-between border-b border-[var(--border)] pb-4 text-xs font-medium">
@@ -304,7 +368,7 @@ export default function AsistentePage() {
             <div className="grid gap-1.5">
               <label className="text-xs font-semibold">Nombre del proyecto</label>
               <Input
-                placeholder="Ej. Auditoría GEO · Clínica Alborada"
+                placeholder="Ej. Auditoría GEO · nombre de la marca"
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
               />
@@ -402,7 +466,7 @@ export default function AsistentePage() {
                 </div>
                 <div className="grid gap-1">
                   <label className="text-xs font-medium">Sector *</label>
-                  <Input value={prospectSector} onChange={(e) => setProspectSector(e.target.value)} placeholder="Clínica dental" />
+                  <Input value={prospectSector} onChange={(e) => setProspectSector(e.target.value)} placeholder="Sector de la marca" />
                 </div>
                 <div className="grid gap-1">
                   <label className="text-xs font-medium">Ciudad principal *</label>
@@ -410,7 +474,7 @@ export default function AsistentePage() {
                 </div>
                 <div className="sm:col-span-2 grid gap-1">
                   <label className="text-xs font-medium">Competidores conocidos (uno por línea)</label>
-                  <Textarea rows={3} value={prospectCompetidores} onChange={(e) => setProspectCompetidores(e.target.value)} placeholder="Dentix&#10;Vitaldent" />
+                  <Textarea rows={3} value={prospectCompetidores} onChange={(e) => setProspectCompetidores(e.target.value)} placeholder="Un competidor por línea" />
                 </div>
               </div>
             )}
@@ -443,7 +507,7 @@ export default function AsistentePage() {
                 onClick={() => setPestanaDatos('csv')}
                 className={`pb-1 ${pestanaDatos === 'csv' ? 'border-b-2 border-[var(--brand-project)] font-bold text-[var(--brand-project)]' : 'text-[var(--fg-muted)]'}`}
               >
-                a) Subir datos del estudio (CSV del kit)
+                a) Subir datos del estudio (CSV)
               </button>
               <button
                 type="button"
@@ -514,16 +578,19 @@ export default function AsistentePage() {
                 <div className="flex items-center justify-between border-b pb-3">
                   <div>
                     <h4 className="font-semibold">Marcas a monitorizar</h4>
-                    <p className="text-[var(--fg-muted)]">Propuesta automática del brief y competidores relevantes.</p>
+                    <p className="text-[var(--fg-muted)]">{`Propuesta automática ${tipo === 'prospecto' ? 'de la ficha' : 'del brief'} y competidores relevantes.`}</p>
                   </div>
                   <Button size="sm" variant="default" onClick={() => mutProposeBrands.mutate()}>
                     Proponer marcas
                   </Button>
                 </div>
                 {marcasEstudio.length > 0 && (
-                  <div className="text-[11px] text-[var(--fg-muted)]">
-                    {marcasEstudio.length} marcas identificadas ({marcasEstudio.filter(m => m.nivel === 'foco').length} foco).
-                  </div>
+                  <>
+                    <div className="text-[11px] text-[var(--fg-muted)]">
+                      {marcasEstudio.length} marcas identificadas ({marcasEstudio.filter(m => m.nivel === 'foco').length} foco).
+                    </div>
+                    <MarcasEditor marcas={marcasEstudio} onChange={editarMarcas} />
+                  </>
                 )}
 
                 <div className="flex items-center justify-between border-b pb-3">
@@ -536,10 +603,15 @@ export default function AsistentePage() {
                   </Button>
                 </div>
                 {promptsEstudio.length > 0 && (
-                  <div className="text-[11px] text-[var(--fg-muted)]">
-                    {promptsEstudio.length} plantillas propuestas.
-                  </div>
+                  <>
+                    <div className="text-[11px] text-[var(--fg-muted)]">
+                      {promptsEstudio.length} plantillas propuestas.
+                    </div>
+                    <BancoEditor prompts={promptsEstudio} onChange={editarBanco} />
+                  </>
                 )}
+                {errorEstudio && <p role="alert" className="text-[var(--bad)]">{errorEstudio}</p>}
+                {estimacionEstudio && <ResumenConsultas llamadas={estimacionEstudio.total_llamadas} eur={estimacionEstudio.total_eur} />}
 
                 <div className="grid gap-2">
                   <h4 className="font-semibold">Tamaño del estudio</h4>
@@ -552,7 +624,7 @@ export default function AsistentePage() {
                       <button
                         key={t.id}
                         type="button"
-                        onClick={() => setTamanoEstudio(t.id as any)}
+                        onClick={() => { const v = t.id as 'rapido' | 'estandar' | 'completo'; const r = repeticionesPorTamano(v); setTamanoEstudio(v); setRepeticiones(r); void guardarConfigEstudio(v, r) }}
                         className={`rounded border p-2 text-left ${tamanoEstudio === t.id ? 'border-[var(--brand-project)] bg-[var(--brand-project)]/5' : 'border-[var(--border)]'}`}
                       >
                         <div className="font-medium">{t.label}</div>
@@ -560,13 +632,14 @@ export default function AsistentePage() {
                       </button>
                     ))}
                   </div>
+                  <SelectorRepeticiones value={repeticiones} onChange={(n) => { setRepeticiones(n); void guardarConfigEstudio(tamanoEstudio, n) }} />
                 </div>
               </div>
             )}
 
             <div className="flex justify-between pt-2">
               <Button variant="ghost" onClick={() => setPaso(2)}>Atrás</Button>
-              <Button variant="primary" onClick={() => setPaso(4)}>
+              <Button variant="primary" onClick={() => { if (pestanaDatos === 'vivo') void guardarConfigEstudio(tamanoEstudio).then(() => setPaso(4)); else setPaso(4) }}>
                 Continuar al paso 4
               </Button>
             </div>
@@ -604,20 +677,28 @@ export default function AsistentePage() {
               </div>
             </div>
 
+            <ModelValidationNotice inexistentes={settings?.modelos_inexistentes} />
+
             <div className="rounded border bg-[var(--surface-2)] p-4 text-xs grid gap-2">
               <h4 className="font-semibold text-sm">Resumen de coste estimado</h4>
-              <div className="flex justify-between">
-                <span>Total de llamadas previstas:</span>
-                <strong>{estimacionTotal?.total_llamadas ?? 0} llamadas</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Tiempo estimado:</span>
-                <strong>~{estimacionTotal?.minutos ?? 1} minutos</strong>
-              </div>
-              <div className="flex justify-between text-base font-bold text-[var(--brand-project)] border-t pt-2">
-                <span>Coste previsto:</span>
-                <span>{formatEur(costeTotal)}</span>
-              </div>
+              {calculandoEstimacion ? (
+                <p role="status">Calculando la estimación…</p>
+              ) : (
+                <>
+                  <div className="flex justify-between">
+                    <span>Total de llamadas previstas:</span>
+                    <strong>{formatNum(estimacionTotal?.total_llamadas ?? 0)} llamadas</strong>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Tiempo estimado:</span>
+                    <strong>~{formatNum(estimacionTotal?.minutos ?? 0, 1)} minutos</strong>
+                  </div>
+                  <div className="flex justify-between text-base font-bold text-[var(--brand-project)] border-t pt-2">
+                    <span>Coste previsto:</span>
+                    <span>{formatEur(costeTotal)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {costeTotal > 0 && (
@@ -635,7 +716,7 @@ export default function AsistentePage() {
               <Button variant="ghost" onClick={() => setPaso(3)}>Atrás</Button>
               <Button
                 variant="primary"
-                disabled={mutLanzar.isPending || (costeTotal > 0 && !confirmoCoste)}
+                disabled={mutLanzar.isPending || calculandoEstimacion || Boolean(errorEstimacion) || (costeTotal > 0 && !confirmoCoste)}
                 onClick={() => mutLanzar.mutate()}
               >
                 {mutLanzar.isPending ? 'Lanzando análisis...' : 'Lanzar análisis'}

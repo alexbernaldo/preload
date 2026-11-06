@@ -1,16 +1,16 @@
 # 📋 RESUMEN EJECUTIVO Y TÉCNICO DE LO IMPLEMENTADO · GEO COPILOT
 
-**Reto `reload. × UFV-EPS` · De los datos de visibilidad en IA a la propuesta estratégica y comercial**
+**Reto Reload × UFV-EPS · De los datos de visibilidad en IA a la propuesta estratégica y comercial**
 
 ---
 
 ## 1. Visión general del proyecto completado (`F0` – `F16`)
 
-Se ha construido de extremo a extremo **GEO Copilot**, una plataforma modular en Python + Streamlit que transforma el estudio de visibilidad en asistentes conversacionales (**ChatGPT, Gemini, Perplexity y Claude**) y el briefing de un cliente (o una marca prospecto sin brief) en un **diagnóstico auditable (`T1`–`T12`)**, **hallazgos priorizados (`H1`–`H7`)**, un **plan estratégico a 12 meses presupuestado y nivelado por capacidad** y una **propuesta ejecutiva verificada exportable a `.docx` y `.md`**.
+Se ha construido de extremo a extremo **GEO Copilot**, una plataforma web modular (motor analítico en Python, API FastAPI e interfaz React + TypeScript) que transforma el estudio de visibilidad en asistentes conversacionales (**ChatGPT, Gemini, Perplexity y Claude**) y el briefing de un cliente (o una marca prospecto sin brief) en un **diagnóstico auditable (`T1`–`T12`)**, **hallazgos priorizados (`H1`–`H7`)**, un **plan estratégico a 12 meses presupuestado y nivelado por capacidad** y una **propuesta ejecutiva verificada exportable a `.docx` y `.md`**.
 
 ### Indicadores clave verificados del proyecto
-- **Fases completadas:** **17 / 17 (`F0` a `F16`)**, cada una con su commit atómico en `main`.
-- **Tests automatizados (`pytest`):** **41 / 41 tests en verde** (`100 % pass`).
+- **Fases completadas:** **`F0` a `F16`** del motor y las fases posteriores de la aplicación web (estudio en vivo, modo prospecto, descubrimiento de competidores, modo presentación y modo compartido), con commits atómicos.
+- **Tests automatizados:** suites de backend (`pytest`) y de frontend (`vitest`) en verde, con `tsc` y la compilación del frontend sin errores.
 - **Exactitud del detector (`detection.py`):** **133 / 133 (`100,0 %`)** frente a `muestra_evaluada.csv` en `aparece`, `posicion` y `peso_posicion`.
 - **Exactitud del juez (`judge_rules.py` / `judge.py`):**
   - `tipo_mencion`: **100,0 %** ($\kappa = 1{,}000$)
@@ -42,10 +42,18 @@ Se ha construido de extremo a extremo **GEO Copilot**, una plataforma modular en
 | **F10 · Agente Revisor** | `geo/reviewer.py`, `geo/prompts/compliance_v1.md`, `tests/test_reviewer.py` | Verificador determinista `verify_numbers`, verificador de entidades del kit `verify_entities` y auditor de cumplimiento normativo sanitario (`compliance`). |
 | **F11 · Redactor y Exportación** | `geo/writer.py`, `geo/export.py`, `geo/prompts/writer_client_v1.md`, `geo/prompts/writer_prospect_v1.md` | Generación de propuestas en **Modo Cliente** (10 secciones + tablas inyectadas por código + Anexo de trazabilidad) y **Modo Prospecto** (gancho, 3 hallazgos, 3 acciones y correo comercial de 120–180 palabras), con exportación a `.docx` y `.md`. |
 | **F12 · Orquestador y CLI** | `geo/orchestrator.py`, `scripts/run_pipeline.py`, `tests/test_pipeline_mock.py`, `runs/demo/` | Gestión de estado por `run_id` (`state.json`), registro de trazas auditable (`trace.jsonl`), reanudación desde el último paso `done`, degradación elegante a `mock`/reglas, soporte de los **4 checkpoints humanos** y generación completa de `runs/demo/`. |
-| **F13 · Interfaz Streamlit** | `app/Home.py`, `app/ui_shared.py`, `app/pages/1_Brief.py` … `7_Calidad_y_trazas.py` | Aplicación multipágina con banner fijo de datos sintéticos, botón de **Modo Demo** instantáneo, visor de evidencias reutilizable (`evidence_view`), gráficos Plotly interactivos, los 4 checkpoints humanos y descarga directa de `.docx` y `.md`. |
+| **F13 · Interfaz web** | `backend/` (FastAPI), `frontend/` (React 18 + TypeScript + Vite) | Aplicación de página única con asistente de proyecto, nueve secciones por proyecto (Resumen, Ficha, Datos del estudio, Competencia, Diagnóstico, Hallazgos, Plan, Propuesta y Calidad y trazas), visor de evidencias, gráficos, los 4 puntos de control humanos, progreso en tiempo real (SSE) y descarga de `.docx` y `.md`. Sustituye a la interfaz inicial. |
 | **F14 · Simulador What-If** | `geo/simulate.py`, `app/pages/5_Plan.py`, `tests/test_simulate.py` | Simulador interactivo del Score de Citación espontáneo con sliders por ciudad, motor, fuerza media y `% de fuentes de calidad`, etiqueta explícita *«Escenario hipotético, no una predicción»* y botón **«🎯 Usar como objetivo en el Plan»**. |
 | **F15 · Conectores APIs Reales** | `geo/engines/__init__.py`, `openai_engine.py`, `gemini_engine.py`, `claude_engine.py`, `perplexity_engine.py`, `tests/test_engines.py` | Conectores con búsqueda web activa (`web_search_preview`, `google_search` grounding, `web_search_20250305`, `Sonar`), caché en disco, estimación de coste previa y mini-estudio de 24 llamadas (`6×2×2`) aislado del dataset sintético del kit. |
-| **F16 · Documentación y Demo** | `README.md`, `ARQUITECTURA.md`, `docs/demo_guion.md`, `RESUMEN_IMPLEMENTACION.md` | Guía de instalación y uso, documento de arquitectura con las 9 secciones exigidas por el reto y guion cronometrado de 5 minutos. |
+| **F16 · Documentación y Demo** | `README.md`, `ARQUITECTURA.md`, `docs/demo_guion.md`, `docs/compartir.md`, `CHANGELOG.md`, `RESUMEN_IMPLEMENTACION.md` | Guía de instalación y uso, documento de arquitectura, guion de la demo y guía para compartir la app. |
+
+### Fases posteriores de la aplicación web
+
+- **Estudio en vivo con OpenRouter:** motores reales (ChatGPT, Gemini, Claude y Perplexity) con modelo y búsqueda web configurables por motor, estimación y control de coste, cancelación y reanudación de estudios interrumpidos.
+- **Modo prospecto:** marca en frío sin brief, con propuesta de captación, correo comercial firmado por «Reload» y nota metodológica generada por código.
+- **Descubrimiento de competidores:** marcas que los asistentes recomiendan y no estaban en el radar, con alta al estudio y recálculo.
+- **Modo presentación:** oculta clave, ruta de datos y «Calidad y trazas» para grabar o proyectar; incluye los scripts de grabación y montaje de la demo (`scripts/grabar_demo.mjs`, `scripts/postproducir_demo.py`).
+- **Modo compartido (`HOSTED=1`):** acceso con código, sesión con caducidad, ajustes de solo lectura, ejemplos en solo lectura, clave propia del invitado en memoria, tope de gasto compartido y scripts de túnel de Cloudflare (`docs/compartir.md`).
 
 ---
 

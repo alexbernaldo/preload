@@ -146,6 +146,7 @@ def judge_ensemble(
     use_cache: bool = True,
     persist_path: Path | None = None,
     on_progress=None,
+    prompt_version: str = "judge_v1",
 ) -> pd.DataFrame:
     """Ejecuta el juez por reglas y el juez LLM, los combina en ensemble y opcionalmente persiste en Parquet."""
     df_rules = judge_rules(df_detection, ejecuciones, marcas, catalogo)
@@ -158,6 +159,7 @@ def judge_ensemble(
         model=model,
         use_cache=use_cache,
         on_progress=on_progress,
+        prompt_version=prompt_version,
     )
     df_ens = combine_rules_and_llm(df_rules, df_llm, ejecuciones, marcas, catalogo)
     if persist_path is not None:

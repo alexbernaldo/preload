@@ -1,5 +1,7 @@
 """Juez basado en LLM con validación de esquemas y garantías por código (F4)."""
 
+import contextvars
+import hashlib
 import json
 import os
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -47,8 +49,8 @@ class JuicioEjecucion(BaseModel):
     juicios: list[JuicioMarca]
 
 
-def _load_judge_prompt() -> str:
-    path = PROMPTS_DIR / "judge_v1.md"
+def _load_judge_prompt(prompt_version: str = "judge_v1") -> str:
+    path = PROMPTS_DIR / f"{prompt_version}.md"
     return path.read_text(encoding="utf-8")
 
 
@@ -85,6 +87,7 @@ def _judge_one(
     provider: str | None,
     model: str | None,
     use_cache: bool,
+    prompt_version: str = "judge_v1",
 ) -> JuicioEjecucion:
     respuesta = str(ej_info["respuesta"])
     fuentes_ej = [str(f).strip().lower() for f in ej_info["fuentes"]]
@@ -137,8 +140,8 @@ def _judge_one(
         schema=JuicioEjecucion,
         model=model,
         temperature=0.0,
-        cache_key=f"judge_v1|{ej_id}|{[str(r['marca']) for r in present_rows]}",
-        prompt_version="judge_v1",
+        cache_key=f"{prompt_version}|{ej_id}|{[str(r['marca']) for r in present_rows]}|{hashlib.sha256(user_prompt.encode('utf-8')).hexdigest()}",
+        prompt_version=prompt_version,
         mock_builder=_mock_builder,
         provider=provider,
         use_cache=use_cache,
@@ -155,8 +158,9 @@ def judge_llm(
     model: str | None = None,
     use_cache: bool = True,
     on_progress: Callable[[int, int], None] | None = None,
+    prompt_version: str = "judge_v1",
 ) -> pd.DataFrame:
-    system_prompt = _load_judge_prompt()
+    system_prompt = _load_judge_prompt(prompt_version)
     marca_map: dict[str, Marca] = {m.nombre: m for m in marcas}
 
     if isinstance(ejecuciones, pd.DataFrame):
@@ -207,6 +211,7 @@ def judge_llm(
             future_map = {}
             for ej_id, pr in present_by_ej.items():
                 fut = executor.submit(
+                    contextvars.copy_context().run,  # el hilo hereda la clave de la sesión
                     _judge_one,
                     ej_id,
                     pr,
@@ -217,6 +222,7 @@ def judge_llm(
                     provider,
                     model,
                     use_cache,
+                    prompt_version,
                 )
                 future_map[fut] = ej_id
             first_config_error = None
@@ -225,7 +231,7 @@ def judge_llm(
                 try:
                     res = fut.result()
                     resultados[ej_id] = res
-                except (LLMConfigError, LLMCallLimitError) as exc:
+                except (LLMConfigError, LLMCallLimitError, LLMProviderError) as exc:  # cuota, saldo, modelo o red: el paso falla
                     first_config_error = exc
                     # cancel remaining
                     for f in future_map:
@@ -240,8 +246,11 @@ def judge_llm(
                 if on_progress is not None:
                     try:
                         on_progress(hechos, total)
-                    except Exception:
-                        pass
+                    except Exception as exc:  # p. ej. cancelación: se detiene el juez; lo ya evaluado queda en la caché
+                        first_config_error = exc
+                        for f in future_map:
+                            f.cancel()
+                        break
             if first_config_error is not None:
                 # record partial
                 global JUDGE_LAST_RUN

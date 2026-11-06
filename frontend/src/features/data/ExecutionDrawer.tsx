@@ -3,6 +3,7 @@ import type { components } from '@/api/schema'
 import { Chip, DataTable, Drawer, ErrorState, useBrandColors } from '@/components'
 import { formatPct } from '@/lib/format'
 import { useExecution } from './api'
+import { motorConModelo } from '@/lib/motor'
 import { trocear } from './highlight'
 
 type Evaluacion = components['schemas']['BrandEvaluation']
@@ -39,9 +40,10 @@ export function ExecutionDrawer({ projectId, marcaProyecto, ejecucionId, onClose
         <div className="exec">
           <p className="exec-meta">
             <Chip tone={q.data.fila.ambito === 'asistida' ? 'assist' : 'spont'} dot>{q.data.fila.ambito === 'asistida' ? 'Asistida' : 'Espontánea'}</Chip>
-            <Chip tone="neutral">{q.data.fila.motor}</Chip>
+            <Chip tone="neutral">{motorConModelo(q.data.fila.motor, q.data.fila.modelo)}</Chip>
             <Chip tone="neutral">{`Repetición ${q.data.fila.repeticion ?? '—'}`}</Chip>
             {q.data.fila.ciudad && <Chip tone="neutral">{q.data.fila.ciudad}</Chip>}
+            {q.data.fila.busqueda && <Chip tone="neutral">{q.data.fila.busqueda}</Chip>}
           </p>
           <h3>Prompt</h3>
           <blockquote className="exec-prompt">{q.data.fila.prompt}</blockquote>

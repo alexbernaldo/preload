@@ -44,8 +44,9 @@ export interface Indicadores {
   pct_consolidada_espontanea?: number
 }
 
-export function useDiagnosis(id: string, ambito: Ambito) {
+export function useDiagnosis(id: string, ambito: Ambito, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: ['project', id, 'diagnosis', ambito],
     queryFn: async () => {
       const d = await unwrap(api.GET('/projects/{id}/diagnosis', { params: { path: { id }, query: { ambito } } }))
@@ -53,6 +54,7 @@ export function useDiagnosis(id: string, ambito: Ambito) {
         ambito: d.ambito,
         marcaProyecto: d.marca_proyecto,
         lider: d.lider ?? null,
+        sinApariciones: d.sin_apariciones ?? false,
         indicadores: d.indicadores as Indicadores,
         graficos: d.graficos as Graficos,
         noAplica: d.no_aplica ?? {},
